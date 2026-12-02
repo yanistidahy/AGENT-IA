@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { nameConfirms } from "../campaign-deletion";
 import {
   deletionVerdict,
   describeDeletion,
+  describeForcedDeletion,
   describeRefusal,
   type DeletionFacts,
 } from "../deal-deletion";
@@ -13,6 +15,7 @@ const FRESH: DeletionFacts = {
   notes: 0,
   stageVisits: 1,
   tasks: 0,
+  orphanActivities: 0,
 };
 
 describe("ce qui se supprime", () => {
@@ -30,7 +33,12 @@ describe("ce qui se supprime", () => {
   });
 });
 
-describe("ce qui se refuse", () => {
+/*
+  Depuis le jalon 117, « retenir » ne veut plus dire « interdire » : ces faits
+  font de la suppression un second geste, où il faut taper le nom de l'affaire.
+  Les cas ci-dessous fixent **ce qui** déclenche ce second geste.
+*/
+describe("ce qui demande de taper le nom", () => {
   it("un échange consigné", () => {
     const facts = { ...FRESH, realActivities: 2 };
     const verdict = deletionVerdict(facts);
@@ -79,6 +87,7 @@ describe("ce qui se refuse", () => {
       notes: 5,
       stageVisits: 4,
       tasks: 2,
+      orphanActivities: 0,
     };
     expect(deletionVerdict(facts).blockers).toEqual([
       "activities",
@@ -89,16 +98,82 @@ describe("ce qui se refuse", () => {
   });
 });
 
-describe("le refus renvoie vers le bon geste", () => {
+describe("l'avertissement renvoie vers le bon geste", () => {
   it("nomme « perdue » et ce qu'elle préserve", () => {
     const facts = { ...FRESH, realActivities: 1 };
     const message = describeRefusal(facts, deletionVerdict(facts));
-    expect(message).toContain("Marquez-la perdue");
+    expect(message).toContain("on la marque perdue");
     expect(message).toMatch(/montant.*historique.*motif/);
   });
 
-  it("ne dit rien quand il n'y a rien à refuser", () => {
+  it("ne dit plus que c'est impossible", () => {
+    // C'était la phrase du jalon 47, et elle fermait la porte : une affaire de
+    // test qu'on avait fait avancer restait pour toujours dans les pertes.
+    const facts = { ...FRESH, realActivities: 1 };
+    const message = describeRefusal(facts, deletionVerdict(facts));
+    expect(message).not.toContain("impossible");
+    expect(message).not.toContain("ferait mentir");
+  });
+
+  it("ne dit rien quand rien ne retient", () => {
     expect(describeRefusal(FRESH, deletionVerdict(FRESH))).toBe("");
+  });
+});
+
+describe("la suppression forcée dit ce qu'elle coûte", () => {
+  const LIVED: DeletionFacts = {
+    status: "open",
+    realActivities: 3,
+    notes: 4,
+    stageVisits: 3,
+    tasks: 2,
+    orphanActivities: 0,
+  };
+
+  it("nomme ce qui part", () => {
+    const text = describeForcedDeletion("3 480 €", LIVED);
+    expect(text).toContain("2 tâche(s)");
+    expect(text).toContain("4 note(s) d'historique");
+    expect(text).toContain("3 visite(s) d'étape");
+  });
+
+  it("dit que les échanges restent sur la fiche de la personne", () => {
+    // La première question de quiconque supprime un conteneur qui a touché
+    // des gens : « et ce que j'ai dit à ce contact ? ».
+    expect(describeForcedDeletion("3 480 €", LIVED)).toContain(
+      "3 échange(s) consigné(s) resteront sur la fiche du contact ou de la société",
+    );
+  });
+
+  it("compte à part les échanges qui n'ont nulle part où rester", () => {
+    const text = describeForcedDeletion("0 €", { ...LIVED, orphanActivities: 3 });
+    expect(text).toContain("3 échange(s) rattaché(s) à elle seule");
+    expect(text).not.toContain("resteront sur la fiche");
+  });
+
+  it("nomme le chiffre d'affaires d'une affaire gagnée", () => {
+    expect(describeForcedDeletion("3 480 €", { ...LIVED, status: "won" })).toContain(
+      "3 480 € sortiront du chiffre d'affaires signé",
+    );
+  });
+
+  it("nomme les statistiques de perte d'une affaire perdue", () => {
+    expect(describeForcedDeletion("0 €", { ...LIVED, status: "lost" })).toContain(
+      "statistiques de perte",
+    );
+  });
+
+  it("dit toujours que c'est définitif", () => {
+    expect(describeForcedDeletion("0 €", LIVED)).toContain("C'est définitif.");
+  });
+});
+
+describe("le nom tapé", () => {
+  it("doit être exact — ni casse ni accents assouplis", () => {
+    expect(nameConfirms("Assistant IA — Terra Cave", "Assistant IA — Terra Cave")).toBe(true);
+    expect(nameConfirms("  Assistant IA — Terra Cave ", "Assistant IA — Terra Cave")).toBe(true);
+    expect(nameConfirms("assistant ia — terra cave", "Assistant IA — Terra Cave")).toBe(false);
+    expect(nameConfirms("", "Assistant IA — Terra Cave")).toBe(false);
   });
 });
 

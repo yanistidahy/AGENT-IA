@@ -384,6 +384,7 @@ déployé, cliquable sur l'URL de production, et validé avant d'ouvrir le suiva
 | 43 | **Le relevé s'explique, les ouvertures se trient** — détail message par message, pixel retiré de la copie « Envoyés », chargements enregistrés et classés | **livré, à valider** |
 | 44 | **L'identifiant stocké n'était pas celui qui partait** — nodemailer en fabriquait un en envoi `raw` ; rattrapage depuis « Envoyés », envois orphelins re-rattachés | **livré, à valider** |
 | 45 | **Une réponse rapprochée qui ne produit rien se voit et se répare** — compteur et bandeau dédiés, relevé auto-réparant, doublons nommés | **livré, à valider** |
+| 117 | **Supprimer une affaire qui a vécu, et un déploiement qui n'était jamais parti** : la capture envoyée montrait **l'ancien menu de contacts**, deux semaines après la fusion du jalon 116 — le code était bon, **le déploiement Railway avait échoué** en 90 secondes (statut GitHub « Deployment failed » sur `9b36fb4`) et rien ne l'avait dit ; la production tournait toujours sur le jalon 115. Un clone propre de `main` construit et démarre dans les conditions de Railway, donc le code n'est pas en cause ; la cause exacte reste **inconnue**, les journaux n'étant pas lisibles d'ici. Leçon de méthode : **une PR fusionnée n'est pas un déploiement**, et le statut se lit désormais après chaque fusion. Côté produit : depuis le jalon 47, une affaire portant un échange, un déplacement, une tâche ou un statut clos **ne se supprimait pas** — juste contre le clic distrait, faux comme règle absolue, puisqu'une affaire de test restait pour toujours dans les pertes. Le refus devient un **second geste**, le chemin du jalon 61 : la confirmation dit ce qui retient, ce qui part, ce qui reste, ce que ça fausse, et il faut **taper le nom exact** ; le serveur relit verdict et nom au moment d'écrire. **Les échanges réels restent** sur la fiche de la personne — celui qui ne portait que l'affaire **hérite** de son contact avant qu'elle disparaisse ; tâches, notes et visites d'étape partent. Une affaire neuve se supprime comme avant. « Supprimer… » entre dans le menu ⋯ d'une carte et **ouvre la fiche sur sa confirmation** plutôt que d'effacer depuis la liste. **Défaut réel trouvé en l'ajoutant** : le menu, posé en `absolute` dans une colonne qui défile, perdait ses dernières entrées sous le bord de l'écran (« Supprimer… » à 916 px dans une fenêtre de 900, « Marquer perdue… » déjà à moitié coupée avant) — il est maintenant rendu en portail, en `fixed`, et s'ouvre vers le haut quand la place manque. Vérifié en base après le clic, à 1440 et 390 px : l'affaire, sa tâche et sa note ont disparu, **les deux échanges sont toujours là** ; un `DELETE` sans nom répond 409 et n'efface rien | **livré, à valider** |
 | 116 | **Choisir un contact : un seul sélecteur, trié par prénom** : un menu qui affiche « Prénom Nom » et trie sur le **nom de famille** se lit comme un menu non trié — on le parcourt entièrement à chaque fois. L'inventaire d'abord : **quatre** endroits choisissaient un contact, avec **trois ordres différents**, et aucun des trois ne correspondait à ce que l'écran montrait (`[{ lastName }, { firstName }]` sur `/affaires` et `/pipeline`, `nameKey` — donc le nom de famille — pour la tâche et l'aperçu d'étape, et pour le compteur manuel un `nameKey` SQL **retrié** ensuite dans le navigateur). Le formulaire de tâche portait en plus **sa propre** recherche, qui ne montrait rien tant qu'on n'avait pas tapé et ne répondait ni aux flèches ni à Échap. Les quatre passent maintenant par un seul composant, qui n'est que le `Combobox` du jalon 6 avec trois réglages (`allowCreate`, `preordered`, `maxRows`) — il n'a ni recherche, ni clavier, ni tri à lui. `allowCreate` manquait, et le compteur manuel disait pourquoi : il proposait « Créer “Camille” » et jetait **silencieusement** la valeur, donc le message se comptait **sans contact** ; un contact se crée depuis `/contacts`, avec son cycle de vie et son consentement, jamais au passage d'un formulaire d'affaire. Une seule fonction décide de l'ordre, du libellé et de la clé de recherche : prénom puis nom en `localeCompare("fr", { sensitivity: "base" })` — « Élodie » voisine d'« Elodie », « aguilera » rangée comme « Aguilera », les homonymes départagés sur l'identifiant pour que l'ordre ne dépende pas de celui de la requête ; les fiches **sans personne en fin de liste** (la chaîne vide est le plus petit préfixe de tout : elles ouvraient le menu, toutes libellées « Fiche sans nom », donc indiscernables) et libellées par leur **adresse** — l'inverse du repli de `contactTitle()`, parce qu'un sélecteur sert à distinguer et que cinq fiches anonymes d'une même marque y porteraient cinq fois le même nom ; et « gio » comme « ami » trouvent Giovanni Amico, l'adresse et la société entrant dans la clé sans s'afficher. La casse se range **à l'affichage et jamais en base** (règle du jalon 10 sur les liens, appliquée aux noms) : un nom entièrement en minuscules ou entièrement en majuscules est capitalisé, un nom où les deux cohabitent — « de La Fontaine », « McDonald » — ressort intact, et la règle s'applique **champ par champ** parce qu'un tableur écrit « Nadia BAKHKHAR », dont le nom assemblé paraîtrait déjà mixte. **Deux défauts du produit trouvés par la recette au clavier** : Échap fermait le **tiroir** en même temps que la liste, donc abandonner une recherche perdait la saisie en cours (`Drawer` écoute `document`, et `stopPropagation()` de React n'y change rien) ; et ouvrir un champ déjà renseigné donnait une liste d'**une** rangée, le libellé affiché servant de terme de recherche — le sélecteur d'une affaire liée à Giovanni ne proposait que Giovanni. Vérifié dans un navigateur à 1440 et 390 px sur onze fiches semées, l'ordre lu **dans le DOM** : « BAKHKHAR » s'affiche rangé et la colonne vaut toujours `BAKHKHAR` après enregistrement | **livré, à valider** |
 | 115 | **Deux tranches de trafic, visibles partout et faciles à remplir** : l'utilisateur a tranché, il travaille avec **deux** segments et plus trois. « Intermédiaires » disparaît — une marque à 12 000 visiteurs **est** une grosse marque —, et la borne haute des petites devient **inclusive** (2 000 à 10 000 inclus, 10 001 est une grosse) parce que le brief l'écrit. Mesuré avant/après sur la base semée : sur les **17 sociétés** laissées par le jalon 114, **2 changent de tranche** (12 000, « intermédiaire » → « grosse ») et aucune ne bascule vers les petites, faute de société à exactement 10 000 ; après avoir semé les cinq bornes du test d'acceptation, **4 déplacements** dont **1 vers les petites** (le 10 000 pile). **La tranche n'est jamais stockée** : aucune colonne de segment au schéma, et une garde statique lit le modèle `Company` pour qu'il en reste ainsi — ce qui se déduit ne se tient pas à jour à la main. **Le reste du jalon est un travail de remplissage** : le trafic était la donnée la moins renseignée du CRM parce qu'il fallait ouvrir un formulaire d'édition pour un seul nombre. Il porte maintenant une **badge qui dit le segment et le chiffre** (« Grosse marque · 24 000 visiteurs/mois », ou « Trafic non renseigné ») sur la fiche société, sur la ligne société d'un contact et dans une **colonne de `/societes` triable, filtrable et éditable en ligne** ; une puce « Trafic non renseigné » porte son compte, et ce compte est **le même nombre** que le bandeau de l'onglet Segments parce qu'il n'existe qu'une requête pour les deux. Un **collage en masse** (domaine ou nom, casse et accents pliés) simule puis applique, et **ne crée jamais de société** : les lignes sans correspondance sont **nommées**, pas avalées. Chaque valeur dit **d'où elle vient** — lemlist, saisi, import — et une valeur humaine n'est toujours jamais écrasée par la synchronisation (règle du jalon 113 v2, étendue à `import`). L'analyse d'entrée accepte « 8000 », « 8 000 » (espace ordinaire, insécable et insécable fine), « 8k », « 8K », « 8,5k », et **refuse le reste avec une phrase** plutôt que de ranger un zéro. Vérifié dans un navigateur à 1440 et 390 px, et contre une **vraie synchronisation** passée par la route du produit contre le substitut versionné : un trafic saisi (24 000, `crm`) **survit** à trois passages, la même fiche vidée **reçoit** le 8 000 de lemlist — donc la première mesure n'était pas de l'inertie —, et un collage de 5 lignes en met **3** à jour, en nomme **2**, et laisse le compte de sociétés **identique**. Défaut trouvé au passage et corrigé dans l'outillage : `reachable()` déclarait « hors de portée » un **lien en milieu de phrase** — un lien qui passe à la ligne occupe plusieurs rectangles, et le centre de leur boîte englobante tombe dans le texte qui les sépare | **livré, à valider** |
 | 114 | **L'onglet Campagnes achevé, et le compteur rendu au pouce** : le brief du jalon 113 v2 s'arrêtait au milieu de l'onglet 4 et ne portait aucun test d'acceptation ; celui-ci le termine. **Trois colonnes de plus et un tri qui se partage** : « Invitations acceptées » à part des réponses (une invitation acceptée n'est pas une réponse, c'est une porte qui s'ouvre), une puce d'état et une puce d'origine par campagne, et **chaque colonne numérique triable au clic sur son en-tête, dans les deux sens, avec `aria-sort`** — ce qui a imposé de refaire la liste de cartes en **vrai tableau**, puisque `aria-sort` ne vit que sur un `<th>` ; le tri voyage dans l'URL (`tri`, `sens`), donc la vue triée se partage et survit au rechargement, et les valeurs absentes restent en bas **dans les deux sens**. **L'état d'une campagne devient un fait relevé** : la synchronisation lit `GET /campaigns` et `GET /v2/campaigns/{id}/stats` — deux appels en **lecture seule**, le `/v2/` étant dans le chemin et les deux dates obligatoires — et stocke `status`, `nbLeads`, `nbLeadsLaunched` dans `lemlist_campaigns` ; le relevé gagne alors sur la déduction par trente jours de silence, qui était la limite documentée au jalon 113 v2, et l'écran dit au survol lequel des deux on regarde. De là, la phrase du brief : **« Campagne en pause : 3 prospects attendent d'être lancés »**, dont le 3 vient de `nbLeads − nbLeadsLaunched` et **jamais** du journal — un événement ne parle que de ce qui est déjà parti, donc par construction il ne peut rien dire de ce qui attend ; sans relevé, l'écran se tait plutôt que d'écrire « 0 ». **Et le compteur manuel revient à portée du pouce** sous 768 px, au-dessus des objectifs : un seul compteur dans le document, déplacé par `order`, jamais un second bloc masqué par point de rupture (ce seraient deux `localStorage` et un « +1 » cliqué dans celui que l'autre ne voit pas). Mesuré avant d'y toucher, et c'était le vrai obstacle : à 390 px, **huit filtres empilés font 534 px de haut**, soit les deux tiers de l'écran avant le premier chiffre — la barre se défile désormais du doigt sous 768 px et reprend `flex-wrap` au-dessus, le bureau inchangé. Vérifié dans un navigateur, sur une base semée : **16 tris** (8 colonnes × 2 sens) avec leur `aria-sort` et l'ordre réellement obtenu, la colonne « Invitations acceptées » qui ouvre une liste ne contenant **que** des `linkedin_invite_accepted` et de la longueur annoncée, la phrase de pause à 3, et « +1 DM LinkedIn » **atteignable et cliquable sans défiler** à 390 × 844 — `reachable()`, pas `isVisible()`. **Deux défauts réels du produit** que la relecture n'avait pas vus : l'étiquette de valeur d'une barre de « Dans le temps », dessinée par-dessus son propre lien, **volait le clic de la barre** dès qu'elle montait assez haut — sur un téléphone, le nombre est exactement ce qu'on vise, et taper dessus ne faisait rien ; et la ligne « Réponses non classées » affichait 11 et ouvrait la liste des 22 personnes ayant répondu, faute d'indicateur à elle. Le second n'est apparu qu'en **élargissant la période**, d'où un contrôle d'invariant qui accepte maintenant des paramètres : rejoué sur deux périodes, **321** puis **326 chiffres**, zéro écart | **livré, à valider** |
@@ -18053,3 +18054,125 @@ table ne passe pas à cette échelle, et le code ne prétend pas le contraire.
 **`missingValueReports()` classe toujours ses contacts sur `nameKey`.** Ce n'est
 pas un sélecteur mais une liste de constat (« 7 destinataires sans société ») :
 elle garde l'ordre des tableaux du produit, qui est celui du nom de famille.
+
+## Jalon 117 — supprimer une affaire qui a vécu, et un déploiement qui n'était jamais parti
+
+Deux demandes, et la première n'était pas celle qu'on croyait : « la liste des
+contacts n'est toujours pas triée » sur une capture montrant **l'ancien menu
+déroulant**, deux semaines après la fusion du jalon 116.
+
+### Le jalon 116 n'avait jamais atteint la production
+
+Le code était bon et fusionné ; **le déploiement Railway avait échoué**, et rien
+ne l'avait dit. Le statut GitHub du commit `9b36fb4` portait « Deployment
+failed », posé 90 secondes après le début de la construction — là où les deux
+déploiements précédents avaient mis trois et quatre minutes pour réussir. La
+production tournait donc toujours sur le jalon 115.
+
+Ce qui a été établi, et ce qui ne l'a pas été :
+
+- **le code n'est pas en cause** : un clone propre de `main` passe `npm ci`,
+  `npm run build` et `npm run start` dans les conditions de Railway
+  (`HOSTNAME` valant le nom de la machine, `/api/live` → 200) ;
+- **la cause exacte reste inconnue** : les journaux de Railway ne sont pas
+  lisibles d'ici. Une construction qui meurt en 90 secondes sans défaut
+  reproductible désigne l'infrastructure — une panne passagère, ou une limite
+  de mémoire à l'étape de vérification des types — et non l'application.
+
+**La leçon est de méthode, et elle change la définition de « livré »** : une PR
+fusionnée n'est pas un déploiement. Le statut se lit en une commande, et il se
+lit désormais **après chaque fusion**, avant d'écrire que c'est en ligne :
+
+```bash
+gh api repos/yanistidahy/AGENT-IA/commits/<sha>/statuses \
+  --jq '.[] | "\(.created_at) \(.state) \(.description)"'
+```
+
+### Supprimer une affaire : le refus devient un second geste
+
+Depuis le jalon 47, une affaire qui portait « une histoire » — un échange, un
+déplacement d'étape, une tâche, un statut clos — **ne se supprimait pas**.
+L'écran répondait « marquez-la perdue » et s'arrêtait là. C'était juste contre
+le clic distrait, et faux comme règle absolue : une affaire de test qu'on a
+fait avancer pour voir, un doublon sur lequel un appel a été consigné par
+erreur, restaient pour toujours dans les statistiques de perte.
+
+C'est le chemin du jalon 61 pour les campagnes, repris tel quel : la
+confirmation dit **ce qui retient**, **ce qui part**, **ce qui reste**, **ce que
+ça fausse**, et demande de **taper le nom exact** de l'affaire. Le serveur
+relit le verdict et le nom au moment d'écrire — un bouton grisé n'est pas une
+garantie (jalon 10).
+
+| | Part avec l'affaire | Reste |
+|---|---|---|
+| Tâches | oui (`Cascade`) | — |
+| Notes d'historique | oui | — |
+| Visites d'étape | oui | — |
+| Échanges réels (appel, email, rendez-vous) | seulement si l'affaire n'a **ni contact ni société** | **oui**, sur la fiche de la personne |
+
+**Les échanges restent, et c'est la décision qui compte.** Un appel a eu lieu
+avec quelqu'un, que l'affaire existe encore ou non : c'est la règle du jalon 3
+lue dans l'autre sens (supprimer détache, ne réécrit pas ce qui s'est dit).
+L'échange qui ne portait que l'affaire **hérite** de son contact et de sa
+société avant qu'elle disparaisse. Seul celui d'une affaire sans personne ni
+maison part avec elle — il n'aurait plus aucun écran où paraître — et la
+confirmation le compte à part.
+
+Une affaire **toute neuve** se supprime comme avant, d'une confirmation simple :
+la friction est proportionnée à ce qu'on défait.
+
+### « Supprimer… » se trouve, et le menu ne se cache plus
+
+Le lien vivait tout en bas du tiroir, en gris. Le menu ⋯ d'une carte porte
+maintenant « Supprimer… », qui **ouvre la fiche sur sa confirmation** au lieu
+d'effacer depuis la liste : effacer demande toujours d'avoir vu ce qu'on efface.
+
+**Défaut réel trouvé par `reachable()` en l'ajoutant** : le menu était posé en
+`absolute` à l'intérieur de la colonne, qui défile. Pour une carte du bas, ses
+dernières entrées tombaient sous le bord de l'écran — « Supprimer… » à 916 px
+dans une fenêtre de 900, et « Marquer perdue… » déjà à moitié coupée **avant**
+ce jalon. Il est maintenant rendu dans `document.body`, en `fixed`, d'après le
+rectangle du bouton : il s'ouvre vers le haut quand la place manque en dessous.
+Un portail et non un simple `fixed`, parce que la carte se translate au survol
+et qu'un ancêtre transformé redevient le repère d'un descendant `fixed`.
+
+### Jalon 117 — ce qui est vérifié
+
+Contre un **vrai PostgreSQL 16**, le serveur standalone, et un navigateur réel
+à **1440** et **390 px** (`reachable()`) :
+
+- « Supprimer… » est atteignable dans le menu de la carte et ouvre la fiche sur
+  sa confirmation, **sans rien effacer** ;
+- le bouton reste éteint sans nom, **et sur une casse approchée** ; le nom
+  exact l'allume ;
+- après le clic, lu en base : l'affaire, sa tâche, sa note et ses visites
+  d'étape ont disparu ; **les deux échanges sont toujours là**, `dealId` à
+  `null`, et celui qui ne portait que l'affaire a reçu le contact ;
+- un `DELETE` sans nom, puis avec un nom approché, répond **409** et n'efface
+  rien — ni l'affaire, ni sa tâche ;
+- une affaire neuve se supprime sans champ de nom ;
+- `npm run build`, `npx tsc --noEmit`, `npx vitest run` (**165 fichiers /
+  2 294 tests**) verts.
+
+Suite complète de navigateur : **44 fichiers passés, 1 en échec, 1 ignoré ;
+199 tests passés, 1 en échec, 4 ignorés**. L'échec est l'erreur de console
+React #418 déjà notée au jalon 116, cette fois sur `/pilotage` ; rejoué seul
+deux fois de suite, `pilotage.e2e.ts` passe (10 sur 10). Troisième apparition en
+cinq passages complets, sur deux pages différentes : **intermittente et non
+élucidée**. La seule lecture de l'horloge au rendu dans ces écrans
+(`todayInput()` du compteur manuel) est à la journée et n'explique pas un écart
+en milieu de journée. C'est un sujet à ouvrir pour lui-même, avec un serveur en
+mode développement qui donne le détail de l'écart.
+
+### Jalon 117 — ce qui ne l'est pas
+
+**Aucune corbeille.** La suppression est définitive ; le seul retour arrière est
+la sauvegarde JSON de `/reglages`.
+
+**La liste `/affaires` n'a pas d'entrée « Supprimer… » par ligne** : on y passe
+par la fiche, où le lien existe. Seul le kanban a un menu par carte.
+
+**La cause de l'échec du déploiement du 19 novembre n'est pas nommée**, faute
+d'accès aux journaux de Railway. Si un déploiement échoue de nouveau avec un
+code qui construit proprement ici, c'est le journal de construction de Railway
+qu'il faut lire, pas le dépôt.

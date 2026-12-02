@@ -37,18 +37,23 @@ export async function GET(request: Request, context: RouteContext) {
 }
 
 /**
- * Suppression — réservée aux vraies erreurs de saisie.
+ * Suppression — immédiate pour une saisie d'essai, **au nom tapé** pour une
+ * affaire qui a vécu (jalon 117).
  *
- * Le refus est un **409 qui nomme ce qui retient**, pas un 403 muet : c'est une
- * règle métier, pas un défaut de droit, et l'utilisateur a besoin de savoir
- * quoi faire à la place. Le verdict est relu ici, au moment d'écrire, et non
- * repris de l'affichage — la confirmation peut rester ouverte pendant qu'un
- * appel se consigne ailleurs.
+ * Sans le bon nom, la réponse est un **409 qui nomme ce qui retient** et ce
+ * qu'il faut taper, pas un 403 muet : c'est une règle métier, pas un défaut de
+ * droit. Le verdict et le nom sont relus ici, au moment d'écrire, et non repris
+ * de l'affichage — la confirmation peut rester ouverte pendant qu'un appel se
+ * consigne ailleurs, et un bouton grisé n'est pas une garantie.
+ *
+ * Le nom voyage en paramètre d'URL, comme pour une campagne (jalon 61) : un
+ * `DELETE` n'a pas de corps fiable à travers tous les intermédiaires.
  */
-export async function DELETE(_request: Request, context: RouteContext) {
+export async function DELETE(request: Request, context: RouteContext) {
   const { id } = await context.params;
   try {
-    const result = await deleteDeal(id);
+    const confirmName = new URL(request.url).searchParams.get("confirmName") ?? "";
+    const result = await deleteDeal(id, confirmName);
     if (result.ok) return jsonOk({ deleted: true });
     if (result.reason === "not_found") return notFound("Affaire introuvable.");
     return conflict(result.message);

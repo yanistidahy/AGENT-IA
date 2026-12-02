@@ -139,7 +139,10 @@ export interface DeletionPayload {
     readonly deletable: boolean;
     readonly collateral: readonly string[];
   };
+  /** Ce qui retient — vide quand une confirmation simple suffit. */
   readonly refusal: string;
+  /** Ce que coûte la suppression forcée — vide dans le même cas. */
+  readonly forced: string;
 }
 
 function isDeletionPayload(value: unknown): value is { readonly suppression: DeletionPayload } {
@@ -151,6 +154,7 @@ function isDeletionPayload(value: unknown): value is { readonly suppression: Del
     typeof bag.name === "string" &&
     typeof bag.amount === "number" &&
     typeof bag.refusal === "string" &&
+    typeof bag.forced === "string" &&
     typeof bag.verdict === "object" &&
     bag.verdict !== null
   );
@@ -180,11 +184,20 @@ export async function readDeletionReport(id: string): Promise<ApiResult<Deletion
   return { ok: true, data: payload.suppression };
 }
 
-/** Le refus arrive en 409 avec sa raison : elle est rendue telle quelle. */
-export async function deleteDeal(id: string): Promise<ApiResult<{ readonly deleted: true }>> {
+/**
+ * `confirmName` n'est envoyé que pour une affaire qui porte une histoire : le
+ * serveur le compare au nom réel. Sans lui, ou faux, le refus arrive en 409
+ * avec sa raison, rendue telle quelle.
+ */
+export async function deleteDeal(
+  id: string,
+  confirmName?: string,
+): Promise<ApiResult<{ readonly deleted: true }>> {
   let response: Response;
   try {
-    response = await fetch(`/api/deals/${id}`, { method: "DELETE" });
+    const query =
+      confirmName === undefined ? "" : `?confirmName=${encodeURIComponent(confirmName)}`;
+    response = await fetch(`/api/deals/${id}${query}`, { method: "DELETE" });
   } catch {
     return { ok: false, message: "Le serveur est injoignable. Vérifiez votre connexion." };
   }

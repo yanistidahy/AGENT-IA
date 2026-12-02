@@ -36,9 +36,16 @@ export function PipelineView({
   const router = useRouter();
   const [selected, setSelected] = useState<DealRecord | null>(null);
   const [creating, setCreating] = useState(false);
+  /** Vrai quand la fiche a été ouverte par « Supprimer… » : elle s'ouvre sur sa confirmation. */
+  const [deleting, setDeleting] = useState(false);
+
+  const open = (deal: DealRecord | null, toDelete = false) => {
+    setSelected(deal);
+    setDeleting(toDelete);
+  };
 
   const refresh = () => {
-    setSelected(null);
+    open(null);
     setCreating(false);
     router.refresh();
   };
@@ -90,7 +97,8 @@ export function PipelineView({
         deals={deals}
         stages={options.stages}
         settings={settings}
-        onSelect={setSelected}
+        onSelect={(deal) => open(deal)}
+        onDelete={(deal) => open(deal, true)}
       />
 
       <DealDrawer
@@ -105,7 +113,8 @@ export function PipelineView({
                 (alert) => alert.targetType === "deal" && alert.targetId === selected.id,
               )
         }
-        onClose={() => setSelected(null)}
+        startDeleting={deleting}
+        onClose={() => open(null)}
         onChanged={refresh}
       />
 

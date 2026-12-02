@@ -5,7 +5,10 @@ import { resolveCompanyLink } from "./company-resolve";
 import { planStageMove } from "../domain/deal-transitions";
 import { canReopen, planLoss, planReopen } from "../domain/deal-loss";
 import { inheritedCompanyId } from "../domain/deal-company";
+import { nameConfirms } from "../domain/campaign-deletion";
+import { money } from "../format";
 import {
+  describeForcedDeletion,
   deletionVerdict,
   describeRefusal,
   type DeletionFacts,
@@ -554,8 +557,10 @@ export interface DeletionReport {
   readonly amount: number;
   readonly facts: DeletionFacts;
   readonly verdict: DeletionVerdict;
-  /** Vide quand la suppression est possible. */
+  /** Vide quand rien ne retient : ce qui fait de la suppression un second geste. */
   readonly refusal: string;
+  /** Vide quand rien ne retient : ce que la suppression forcée coûte. */
+  readonly forced: string;
 }
 
 /**
@@ -567,16 +572,22 @@ export interface DeletionReport {
 export async function dealDeletionReport(id: string): Promise<DeletionReport | null> {
   const deal = await prisma.deal.findUnique({
     where: { id },
-    select: { name: true, amount: true, status: true },
+    select: { name: true, amount: true, status: true, contactId: true, companyId: true },
   });
   if (deal === null) return null;
 
-  const [realActivities, notes, stageVisits, tasks] = await Promise.all([
+  const [realActivities, notes, stageVisits, tasks, untargeted] = await Promise.all([
     prisma.activity.count({ where: { dealId: id, type: { not: "note" } } }),
     prisma.activity.count({ where: { dealId: id, type: "note" } }),
     prisma.dealStageVisit.count({ where: { dealId: id } }),
     prisma.task.count({ where: { dealId: id } }),
+    prisma.activity.count({ where: { ...UNTARGETED, dealId: id } }),
   ]);
+
+  // Un échange sans fiche propre **hérite** de celle de l'affaire au moment de
+  // la suppression. Il n'est donc perdu que si l'affaire elle-même n'a ni
+  // contact ni société — auquel cas il n'aurait plus aucun écran où paraître.
+  const hasHome = deal.contactId !== null || deal.companyId !== null;
 
   const facts: DeletionFacts = {
     status: toDealStatus(deal.status),
@@ -584,6 +595,7 @@ export async function dealDeletionReport(id: string): Promise<DeletionReport | n
     notes,
     stageVisits,
     tasks,
+    orphanActivities: hasHome ? 0 : untargeted,
   };
   const verdict = deletionVerdict(facts);
 
@@ -593,35 +605,75 @@ export async function dealDeletionReport(id: string): Promise<DeletionReport | n
     facts,
     verdict,
     refusal: describeRefusal(facts, verdict),
+    forced: verdict.deletable ? "" : describeForcedDeletion(money(deal.amount), facts),
   };
 }
+
+/** Un échange réel que seule l'affaire rattache à quelque chose. */
+const UNTARGETED = { type: { not: "note" }, contactId: null, companyId: null } as const;
 
 export type DeleteDealResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "not_found" }
-  | { readonly ok: false; readonly reason: "has_history"; readonly message: string };
+  | { readonly ok: false; readonly reason: "needs_name"; readonly message: string };
 
 /**
- * Supprimer — pour un doublon ou une saisie d'essai, jamais pour sortir une
- * affaire du pipeline.
+ * Supprimer — sans friction pour un doublon tout neuf, **en tapant le nom**
+ * pour une affaire qui a vécu.
  *
  * Le verdict est **relu au moment d'écrire**, pas seulement à l'affichage : la
  * confirmation peut rester ouverte pendant qu'un appel se consigne ailleurs, et
- * c'est exactement le moment où l'affaire cesse d'être supprimable. Même
- * principe que les corrections de `/reglages` au jalon 12.
+ * c'est exactement le moment où une affaire « neuve » cesse de l'être. Même
+ * principe que les corrections de `/reglages` au jalon 12. Le nom tapé est
+ * vérifié **ici** et non à l'écran seul : un bouton grisé n'est pas une
+ * garantie, l'API est appelable sans lui (jalon 10).
+ *
+ * ### Ce qui part, ce qui reste
+ *
+ * - **les tâches** partent (`onDelete: Cascade`) : une relance sur une affaire
+ *   qui n'existe plus n'a rien à relancer ;
+ * - **les notes** partent : le produit en écrit une à chaque déplacement
+ *   d'étape, elles ne parlent que de l'affaire ;
+ * - **les échanges réels restent** — appels, emails, rendez-vous. Ils ont eu
+ *   lieu avec une personne, que l'affaire existe encore ou non : celui qui ne
+ *   portait que l'affaire **hérite** de son contact et de sa société avant
+ *   qu'elle disparaisse, puis la clé `SetNull` le détache. C'est la règle du
+ *   jalon 3 lue dans l'autre sens : supprimer détache, ne réécrit pas ce qui
+ *   s'est dit ;
+ * - seul l'échange d'une affaire **sans contact ni société** part avec elle —
+ *   il n'aurait plus aucun écran où paraître, et la confirmation le compte.
  */
-export async function deleteDeal(id: string): Promise<DeleteDealResult> {
+export async function deleteDeal(id: string, confirmName = ""): Promise<DeleteDealResult> {
   const report = await dealDeletionReport(id);
   if (report === null) return { ok: false, reason: "not_found" };
-  if (!report.verdict.deletable) {
-    return { ok: false, reason: "has_history", message: report.refusal };
+  if (!report.verdict.deletable && !nameConfirms(confirmName, report.name)) {
+    return {
+      ok: false,
+      reason: "needs_name",
+      message: `${report.refusal} Pour la supprimer quand même, tapez son nom exact : « ${report.name} ».`,
+    };
   }
 
-  // Les notes et visites d'étape partent explicitement : `Activity.dealId` est
-  // en `SetNull`, sans quoi la suppression laisserait des notes orphelines
-  // parlant d'une affaire qui n'existe plus.
   await prisma.$transaction(async (tx) => {
-    await tx.activity.deleteMany({ where: { dealId: id } });
+    const deal = await tx.deal.findUnique({
+      where: { id },
+      select: { contactId: true, companyId: true },
+    });
+    if (deal === null) return;
+
+    if (deal.contactId !== null || deal.companyId !== null) {
+      await tx.activity.updateMany({
+        where: { ...UNTARGETED, dealId: id },
+        data: { contactId: deal.contactId, companyId: deal.companyId },
+      });
+    } else {
+      await tx.activity.deleteMany({ where: { ...UNTARGETED, dealId: id } });
+    }
+
+    // Les notes partent explicitement : `Activity.dealId` est en `SetNull`,
+    // sans quoi la suppression laisserait des notes orphelines parlant d'une
+    // affaire qui n'existe plus.
+    await tx.activity.deleteMany({ where: { dealId: id, type: "note" } });
     await tx.dealStageVisit.deleteMany({ where: { dealId: id } });
     await tx.deal.delete({ where: { id } });
   });
