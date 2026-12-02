@@ -25,6 +25,8 @@ interface DealDrawerProps extends DealFormOptions {
   readonly settings: PilotageSettings;
   readonly sequences: readonly SequenceOption[];
   readonly alerts: readonly Alert[];
+  /** La fiche s'ouvre sur la confirmation de suppression (menu d'une carte). */
+  readonly startDeleting?: boolean;
   readonly onClose: () => void;
   readonly onChanged: () => void;
 }
@@ -34,6 +36,7 @@ export function DealDrawer({
   settings,
   sequences,
   alerts,
+  startDeleting = false,
   onClose,
   onChanged,
   ...options
@@ -187,6 +190,7 @@ export function DealDrawer({
 
           <DealCloseActions
             deal={deal}
+            startDeleting={startDeleting}
             onChanged={onChanged}
             onDeleted={() => {
               // La fiche n'existe plus : refermer d'abord, relire ensuite —

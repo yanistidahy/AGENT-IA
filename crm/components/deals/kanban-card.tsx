@@ -33,6 +33,7 @@ export function KanbanCard({
   onSelect,
   onMove,
   onLost,
+  onDelete,
 }: {
   readonly deal: DealRecord;
   readonly stages: readonly StageLike[];
@@ -44,6 +45,7 @@ export function KanbanCard({
   readonly onSelect: () => void;
   readonly onMove: (stageId: string) => void;
   readonly onLost: (reason: string) => void;
+  readonly onDelete: () => void;
 }) {
   const now = new Date();
   const heat = dealHeat(deal, settings, now);
@@ -82,6 +84,7 @@ export function KanbanCard({
           onMove={onMove}
           onOpen={onSelect}
           onLost={onLost}
+          onDelete={onDelete}
         />
       </div>
 

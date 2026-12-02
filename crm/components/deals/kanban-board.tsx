@@ -22,9 +22,11 @@ interface KanbanBoardProps {
   readonly stages: readonly StageLike[];
   readonly settings: PilotageSettings;
   readonly onSelect: (deal: DealRecord) => void;
+  /** « Supprimer… » d'une carte : ouvrir la fiche sur sa confirmation. */
+  readonly onDelete: (deal: DealRecord) => void;
 }
 
-export function KanbanBoard({ deals, stages, settings, onSelect }: KanbanBoardProps) {
+export function KanbanBoard({ deals, stages, settings, onSelect, onDelete }: KanbanBoardProps) {
   const router = useRouter();
   const [placement, setPlacement] = useState<Record<string, string>>({});
   const [dragging, setDragging] = useState<string | null>(null);
@@ -170,6 +172,7 @@ export function KanbanBoard({ deals, stages, settings, onSelect }: KanbanBoardPr
                       onSelect={() => onSelect(deal)}
                       onMove={(stageId) => void drop(deal.id, stageId)}
                       onLost={(reason) => void lose(deal.id, reason)}
+                      onDelete={() => onDelete(deal)}
                     />
                   ))
                 )}

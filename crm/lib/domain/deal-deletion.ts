@@ -1,7 +1,24 @@
 import type { DealStatus } from "./types";
 
 /**
- * Supprimer une affaire — et, presque toujours, refuser.
+ * Supprimer une affaire — sans friction quand elle est neuve, en tapant son nom
+ * quand elle a vécu.
+ *
+ * ## Ce que le jalon 117 a changé
+ *
+ * Jusque-là, une affaire qui portait une histoire **ne se supprimait pas** :
+ * l'écran répondait « marquez-la perdue » et s'arrêtait là. C'était juste pour
+ * empêcher un clic distrait d'effacer du chiffre d'affaires — et faux comme
+ * règle absolue. Une affaire de test qu'on a fait avancer pour voir, un doublon
+ * sur lequel un appel a été consigné par erreur, une saisie rattachée à la
+ * mauvaise société : toutes portent « une histoire », et aucune ne devrait
+ * rester dans les statistiques de perte pour autant. L'utilisateur l'a dit sans
+ * détour : il doit pouvoir supprimer.
+ *
+ * Le refus devient donc un **second geste**, délibéré — exactement le chemin du
+ * jalon 61 pour une campagne qui a déjà envoyé : la confirmation dit ce qui
+ * part et ce qui reste, et il faut **taper le nom exact** de l'affaire. Le
+ * verdict ne dit plus « impossible », il dit « ceci coûte quelque chose ».
  *
  * ## Pourquoi un verdict plutôt qu'un bouton
  *
@@ -13,9 +30,12 @@ import type { DealStatus } from "./types";
  * réparer : un doublon, une saisie d'essai, une affaire créée par erreur, dans
  * les minutes qui suivent et avant que quoi que ce soit s'y accroche.
  *
- * Tout le reste se marque **perdu** (`deal-loss.ts`), et le refus le dit.
+ * Tout le reste se marque d'ordinaire **perdu** (`deal-loss.ts`), et la
+ * confirmation le rappelle avant de laisser passer.
  *
  * ## Ce qui compte comme histoire, et l'exception qui a demandé à réfléchir
+ *
+ * « Compte » veut dire : **demande de taper le nom**. Rien n'interdit plus.
  *
  * | Fait | Compte ? | Pourquoi |
  * |---|---|---|
@@ -49,6 +69,14 @@ export interface DeletionFacts {
   /** Visites d'étape, **création incluse** : une affaire neuve en a une. */
   readonly stageVisits: number;
   readonly tasks: number;
+  /**
+   * Parmi les échanges réels, ceux qui **n'ont nulle part où rester** : ni
+   * contact, ni société, sur l'échange comme sur l'affaire. Eux partent avec
+   * elle. Les autres survivent sur la fiche de la personne — un appel a eu
+   * lieu, que l'affaire existe encore ou non (règle du jalon 3 : supprimer
+   * détache, ne réécrit pas ce qui s'est dit).
+   */
+  readonly orphanActivities: number;
 }
 
 export type DeletionBlocker =
@@ -58,6 +86,10 @@ export type DeletionBlocker =
   | "tasks";
 
 export interface DeletionVerdict {
+  /**
+   * Vrai : rien n'y est accroché, une confirmation simple suffit. Faux : elle
+   * porte une histoire, et il faudra **taper son nom** — plus jamais « non ».
+   */
   readonly deletable: boolean;
   readonly blockers: readonly DeletionBlocker[];
   /** Ce qui disparaîtrait avec l'affaire, à nommer avant de demander. */
@@ -93,14 +125,55 @@ export function deletionVerdict(facts: DeletionFacts): DeletionVerdict {
 }
 
 /**
- * Le refus, en une phrase qui nomme *ce qui* retient et *quoi faire à la place*.
- * « Suppression impossible » seul laisserait chercher — c'est la règle du
- * produit depuis les états vides du jalon 8 : dire la règle appliquée.
+ * L'avertissement, en une phrase qui nomme *ce qui* retient et *quoi faire à la
+ * place*. Ce n'est plus un refus : c'est ce qu'on lit avant de taper le nom.
+ * « Êtes-vous sûr ? » seul ne dirait rien de ce qu'on s'apprête à défaire.
  */
 export function describeRefusal(facts: DeletionFacts, verdict: DeletionVerdict): string {
   if (verdict.deletable) return "";
   const reasons = verdict.blockers.map((blocker) => BLOCKER_TEXT[blocker](facts));
-  return `Cette affaire porte une histoire : ${reasons.join(", ")}. La supprimer ferait mentir vos taux de conversion. Marquez-la perdue — elle sort du pipeline et garde son montant, son historique et son motif.`;
+  return `Cette affaire porte une histoire : ${reasons.join(", ")}. D'ordinaire on la marque perdue — elle sort du pipeline et garde son montant, son historique et son motif.`;
+}
+
+/**
+ * Ce que coûte la suppression d'une affaire qui a vécu — **littéralement**.
+ *
+ * Trois choses à dire, et chacune répond à une question qu'on se pose au moment
+ * de taper le nom :
+ *
+ * 1. **qu'est-ce qui disparaît ?** les tâches, les notes, les visites d'étape,
+ *    et les échanges qui n'ont aucune fiche où rester ;
+ * 2. **qu'est-ce qui reste ?** les échanges consignés avec une personne : ils
+ *    demeurent sur sa fiche. C'est la première inquiétude de quiconque supprime
+ *    un conteneur qui a touché des gens (jalon 61) ;
+ * 3. **qu'est-ce que ça fausse ?** le chiffre d'affaires si elle est gagnée,
+ *    les statistiques de perte si elle est perdue, et dans tous les cas les
+ *    taux de conversion, recalculés sans elle.
+ */
+export function describeForcedDeletion(amount: string, facts: DeletionFacts): string {
+  const gone: string[] = [];
+  if (facts.tasks > 0) gone.push(`${facts.tasks} tâche(s)`);
+  if (facts.notes > 0) gone.push(`${facts.notes} note(s) d'historique`);
+  if (facts.stageVisits > 0) gone.push(`${facts.stageVisits} visite(s) d'étape`);
+  if (facts.orphanActivities > 0) {
+    gone.push(`${facts.orphanActivities} échange(s) rattaché(s) à elle seule`);
+  }
+
+  const kept = facts.realActivities - facts.orphanActivities;
+  const sentences: string[] = [];
+  if (gone.length > 0) sentences.push(`Partiront avec elle : ${gone.join(", ")}.`);
+  if (kept > 0) {
+    sentences.push(
+      `${kept} échange(s) consigné(s) resteront sur la fiche du contact ou de la société.`,
+    );
+  }
+  if (facts.status === "won") {
+    sentences.push(`${amount} sortiront du chiffre d'affaires signé.`);
+  } else if (facts.status === "lost") {
+    sentences.push("Elle sortira des statistiques de perte.");
+  }
+  sentences.push("Vos taux de conversion seront recalculés sans elle. C'est définitif.");
+  return sentences.join(" ");
 }
 
 /** Le texte de la confirmation : elle nomme l'affaire, son montant, et le reste. */
