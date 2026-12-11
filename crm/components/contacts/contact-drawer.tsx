@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/drawer";
 
 import { Tabs, TabPanel, type TabDefinition } from "@/components/ui/tabs";
+import { ContactLinkedinBox } from "@/components/linkedin/contact-box";
 import type { ContactRecord } from "@/lib/api/contacts";
 import { deleteContact } from "@/lib/client/crm-api";
 
@@ -61,6 +62,8 @@ interface ContactDrawerProps extends ContactFormOptions {
   readonly defaultOffer?: string;
   readonly onClose: () => void;
   readonly onChanged: () => void;
+  /** Copilote LinkedIn activé : la page le sait, la fiche ne le sonde pas. */
+  readonly linkedin?: boolean;
 }
 
 export function ContactDrawer({
@@ -75,6 +78,7 @@ export function ContactDrawer({
   defaultOffer = "",
   onClose,
   onChanged,
+  linkedin = false,
   ...options
 }: ContactDrawerProps) {
   const [editing, setEditing] = useState(false);
@@ -234,6 +238,9 @@ export function ContactDrawer({
               value={contact.alexNote}
               onSaved={onChanged}
             />
+            {linkedin && (
+              <ContactLinkedinBox contactId={contact.id} person={contactTitle(contact)} onChanged={onChanged} />
+            )}
             <Colleagues colleagues={colleagues} onOpen={onOpenContact} />
             {contact.company !== null && (
               <AccountLink

@@ -3,9 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { requestJson } from "@/lib/client/http";
 import {
+  LINKEDIN_REPLY_CATEGORY_LABELS,
   REPLY_CATEGORIES,
   REPLY_CATEGORY_LABELS,
   UNCATEGORISED_LABEL,
+  isLinkedinReplyCategory,
 } from "@/lib/domain/outreach";
 
 /**
@@ -180,6 +182,12 @@ export function OutreachBox({ contactId }: { readonly contactId: string }) {
                     {REPLY_CATEGORY_LABELS[category]}
                   </option>
                 ))}
+                {/* Les deux catégories propres à LinkedIn : proposées seulement
+                    sur une réponse qui en porte une, pour que le sélecteur
+                    affiche la vraie valeur au lieu de « non classée ». */}
+                {isLinkedinReplyCategory(reply.category) && (
+                  <option value={reply.category}>{LINKEDIN_REPLY_CATEGORY_LABELS[reply.category]}</option>
+                )}
               </select>
             </li>
           ))}

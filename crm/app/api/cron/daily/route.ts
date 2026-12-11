@@ -6,6 +6,8 @@ import { composeDepartures } from "@/lib/api/departures";
 import { prisma } from "@/lib/db";
 import { jsonOk, serverError } from "@/lib/api/errors";
 import { ensureAutoSendLoop } from "@/lib/api/auto-send-loop";
+import { linkedinEnabled } from "@/lib/api/linkedin-flag";
+import { prepareDay } from "@/lib/api/linkedin-queue";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,6 +49,22 @@ export async function POST(request: Request) {
     // qui est précisément le cas qui mord.
     const departures = await composeDepartures();
 
+    /*
+      **La file LinkedIn du jour**, quand le copilote est allumé. Isolée par son
+      propre `try` : un brouillon qui échoue ne doit pas faire échouer la
+      sauvegarde, la purge ni les départs qui précèdent. Plafond vide, elle ne
+      crée rien et n'appelle aucun modèle (voir `prepareDay`).
+    */
+    let linkedin: unknown = null;
+    if (linkedinEnabled()) {
+      try {
+        linkedin = await prepareDay();
+      } catch (error) {
+        console.error("[cron] file LinkedIn :", error);
+        linkedin = { status: "failed", created: 0, message: "La préparation de la file LinkedIn a échoué." };
+      }
+    }
+
     const runs = await runAllShifts(false);
 
     // Le battement de cœur est écrit **en dernier et seulement en cas de
@@ -59,7 +77,7 @@ export async function POST(request: Request) {
       create: { id: "singleton", lastCronAt: new Date() },
     });
 
-    return jsonOk({ snapshot, purged, departures, runs });
+    return jsonOk({ snapshot, purged, departures, linkedin, runs });
   } catch (error) {
     return serverError("POST /api/cron/daily", error);
   }

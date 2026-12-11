@@ -227,6 +227,11 @@ model Contact {
   enrollments   SequenceEnrollment[]
   customFilters CustomFilterMember[]
   outreach      OutreachEvent[]
+  /// Le copilote LinkedIn (jalon 118) : la relation importée, la préférence de
+  /// ton et les lignes de la file. Trois relations, aucune colonne ajoutée ici.
+  linkedinConnections LinkedinConnection[]
+  linkedinPref        LinkedinPref?
+  linkedinQueue       LinkedinQueueItem[]
   /// La recherche d'une fiche **sans société** — voir `CompanyResearch`.
   research      CompanyResearch?     @relation("ContactResearch")
 
@@ -2061,4 +2066,169 @@ model LemlistIssue {
   @@unique([kind, key])
   @@index([kind])
   @@map("lemlist_issues")
+}
+
+/// **Les réglages du copilote LinkedIn, une seule ligne** (jalon 118).
+///
+/// Une table à part et non des colonnes de `Settings` : le copilote est
+/// additif, derrière `LINKEDIN_COPILOT_ENABLED`, et tout ce qu'il règle doit
+/// pouvoir disparaître avec lui sans toucher à la ligne que la sauvegarde
+/// recopie colonne par colonne.
+model LinkedinConfig {
+  id String @id @default("singleton")
+
+  /// « lemlist n'est plus utilisé ». Faux par défaut, réversible. Vrai : le
+  /// relevé périodique n'appelle plus lemlist, ses alertes se taisent, et le
+  /// refus « actif dans lemlist » du jalon 111 est levé. **Aucune ligne du
+  /// journal n'est touchée** : l'historique importé reste compté à l'identique.
+  lemlistRetired   Boolean   @default(false)
+  lemlistRetiredAt DateTime?
+
+  /// Le plafond quotidien de brouillons de DM. **`null` = vide = rien** : aucun
+  /// brouillon, aucun appel au modèle. Ce n'est pas zéro, c'est « pas décidé »,
+  /// et la décision appartient à l'utilisateur.
+  dmDailyCap Int?
+
+  /// Une relation plus récente que ce nombre de jours est remerciée d'abord.
+  thanksDays Int @default(14)
+
+  /// La longueur au-delà de laquelle un DM n'est plus « très court ».
+  dmMaxChars Int @default(400)
+
+  /// Les termes interdits **ajoutés** par l'utilisateur, un par ligne. Ceux du
+  /// brief vivent dans le code (`lib/domain/linkedin-voice.ts`) et ne se
+  /// retirent pas d'ici.
+  forbiddenTerms String @default("")
+
+  /// Les consignes et exemples de l'utilisateur, ajoutés au prompt.
+  voiceDm      String @default("")
+  voiceComment String @default("")
+
+  updatedAt DateTime @updatedAt
+
+  @@map("linkedin_config")
+}
+
+/// **Une relation LinkedIn, telle que l'export officiel « Connections » la
+/// donne** (jalon 118).
+///
+/// L'identité est l'URL du profil réduite à sa forme comparable
+/// (`normaliseLinkedin`, jalon 111) : c'est elle qui fait qu'un second import
+/// du même fichier ne crée rien. On ne garde que ce qui sert — le nom pour
+/// lister une correspondance ambiguë, la date de connexion pour savoir qui
+/// remercier. **L'adresse du fichier n'est pas stockée** : elle sert au
+/// rapprochement, puis n'a plus d'usage ici.
+model LinkedinConnection {
+  id String @id @default(cuid())
+
+  urlKey String @unique
+  url    String
+
+  firstName String @default("")
+  lastName  String @default("")
+  company   String @default("")
+  position  String @default("")
+
+  /// `Connected On` du fichier. `null` quand la cellule est illisible : une
+  /// date inventée ferait remercier quelqu'un connecté il y a trois ans.
+  connectedOn DateTime?
+
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
+
+  /// `matched_url` | `matched_email` | `created` | `ambiguous`
+  match  String
+  /// La phrase affichée pour une ligne ambiguë.
+  detail String @default("")
+
+  importedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([contactId])
+  @@index([match])
+  @@map("linkedin_connections")
+}
+
+/// La préférence de ton d'une fiche : vouvoiement par défaut, tutoiement si
+/// l'utilisateur l'a marqué. Table à part pour ne rien ajouter à `Contact`.
+model LinkedinPref {
+  contactId String  @id
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  tutoiement Boolean @default(false)
+
+  @@map("linkedin_prefs")
+}
+
+/// **Une ligne de la file LinkedIn** : un DM à envoyer ou un commentaire à
+/// coller (jalon 118). Le CRM n'envoie rien : il prépare, l'utilisateur copie,
+/// ouvre LinkedIn et envoie de sa main.
+model LinkedinQueueItem {
+  id String @id @default(cuid())
+
+  /// `dm` | `comment`
+  kind String
+
+  /// Le jour de Paris où la ligne est née, `AAAA-MM-JJ`.
+  day String
+
+  /// Le rang dans le plafond du jour, pour les DM préparés par le passage
+  /// quotidien ; `null` pour une ligne demandée à la main et pour un
+  /// commentaire. `(day, slot)` unique : c'est la base, et non une
+  /// vérification applicative, qui garantit « au plus N brouillons ce jour-là »
+  /// quand le passage est rejoué ou lancé deux fois.
+  slot Int?
+
+  /// Empêche deux lignes pour un même sujet : `dm:<contact>:<jour>` ou
+  /// `comment:<lien du post>`. `null` ne se heurte à rien.
+  dedupeKey String? @unique
+
+  /// `new_connection` | `partner` | `prospect` | `manual` | `comment`
+  reason     String
+  reasonText String @default("")
+
+  contactId String?
+  contact   Contact? @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  /// Vrai si, au moment du brouillon, personne n'avait encore écrit à cette
+  /// personne sur LinkedIn : c'est ce qui interdit « Aura Flow » dans le texte.
+  firstMessage Boolean @default(true)
+  /// Vrai si la relation est assez récente pour devoir être remerciée d'abord.
+  mustThank    Boolean @default(false)
+
+  /// Le texte courant, retouches comprises.
+  text String @default("")
+
+  /// `pending` | `ready` | `flagged` | `failed`. Seul `ready` se présente comme
+  /// prêt ; `flagged` porte les règles violées dans `issues`.
+  draftState String @default("pending")
+  issues     String @default("")
+
+  /// `open` | `sent` | `skipped` | `published`
+  state String @default("open")
+
+  /// Appels au modèle faits pour cette ligne, « Régénérer » compris.
+  calls Int @default(0)
+
+  /// Commentaire seulement : le lien et le texte collés, et l'auteur.
+  postUrl    String @default("")
+  postText   String @default("")
+  authorName String @default("")
+
+  doneAt DateTime?
+  /// L'interaction écrite par « Envoyé », pour retrouver la ligne du journal.
+  activityId String?
+
+  /// La réponse consignée par « A répondu » : l'interaction et sa catégorie.
+  repliedAt     DateTime?
+  replyCategory String    @default("")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([day, slot])
+  @@index([day])
+  @@index([contactId])
+  @@index([state])
+  @@map("linkedin_queue_items")
 }

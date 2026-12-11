@@ -66,6 +66,8 @@ const STATUS_LABELS = LEMLIST_STATUS_LABELS;
 /** Le voyant : vert branché, ambre à configurer, rouge refusé. */
 function tone(status: string): string {
   if (status === "connected") return "bg-win-l text-win-d";
+  // Hors d'usage est un état choisi, pas une anomalie : ni vert ni ambre.
+  if (status === "retired") return "bg-line-2 text-ink";
   if (status === "refused") return "bg-red-50 text-red-700";
   return "bg-amber-50 text-amber-800";
 }
@@ -118,6 +120,12 @@ export function LemlistPanel({ initial }: Props) {
   }
 
   const total = state.byType.reduce((sum, row) => sum + row.count, 0);
+  /*
+    **« lemlist n'est plus utilisé »** : il ne reste que l'historique. Plus
+    d'erreur, plus de reprise en attente, plus de bouton qui appellerait un
+    outil résilié. Le réglage se coche et se décoche dans la section LinkedIn.
+  */
+  const retired = state.status === "retired";
 
   return (
     <section className="rounded-xl border border-line bg-white p-5" data-lemlist-panel>
@@ -156,7 +164,15 @@ export function LemlistPanel({ initial }: Props) {
         </div>
       </dl>
 
-      {state.lastError !== "" ? (
+      {retired ? (
+        <p className="mt-4 rounded-lg bg-line-2 px-3 py-2 text-sm text-ink" data-lemlist-retired>
+          lemlist n&apos;est plus utilisé : le relevé et le test de connexion n&apos;émettent plus
+          aucun appel. Tout ce qui a été importé reste compté à l&apos;identique. Le réglage se
+          change dans la section « LinkedIn » ci-dessous.
+        </p>
+      ) : null}
+
+      {!retired && state.lastError !== "" ? (
         <p
           className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
           data-lemlist-error
@@ -165,7 +181,7 @@ export function LemlistPanel({ initial }: Props) {
         </p>
       ) : null}
 
-      {!state.historyDone ? (
+      {!retired && !state.historyDone ? (
         <p className="mt-4 rounded-lg bg-brand-l px-3 py-2 text-sm text-brand-d">
           La reprise de l&apos;historique complet n&apos;a pas encore abouti. Le prochain passage
           continuera là où le dernier s&apos;est arrêté.
@@ -227,7 +243,7 @@ export function LemlistPanel({ initial }: Props) {
         </details>
       ) : null}
 
-      <div className="mt-5 flex flex-wrap gap-3">
+      <div className={retired ? "hidden" : "mt-5 flex flex-wrap gap-3"}>
         <button
           type="button"
           onClick={() => void call("sync")}

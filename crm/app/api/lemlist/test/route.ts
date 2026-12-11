@@ -1,5 +1,6 @@
 import { fetchTeam, hasLemlistKey } from "@/lib/api/lemlist-client";
-import { MISSING_KEY_MESSAGE } from "@/lib/domain/lemlist";
+import { LEMLIST_RETIRED_MESSAGE, MISSING_KEY_MESSAGE } from "@/lib/domain/lemlist";
+import { lemlistRetired } from "@/lib/api/linkedin-config";
 import { jsonOk, serverError } from "@/lib/api/errors";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +26,12 @@ export const runtime = "nodejs";
  */
 export async function POST() {
   try {
+    // Hors d'usage : le bouton ne doit plus rien émettre vers lemlist, pas même
+    // un test. Lu avant la clé, pour que la réponse ne dépende pas d'elle.
+    if (await lemlistRetired()) {
+      return jsonOk({ ok: true, status: "retired", message: LEMLIST_RETIRED_MESSAGE, team: "" });
+    }
+
     if (!hasLemlistKey()) {
       return jsonOk({
         ok: false,

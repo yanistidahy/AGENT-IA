@@ -731,8 +731,12 @@ async function createReplyTask(replyMessageId: string, send: SentRow, now: Date)
  * Les départs déjà composés et non envoyés sont écartés avec leur motif — un
  * brouillon en attente sur quelqu'un qui vient de répondre ne doit pas rester
  * envoyable d'un clic.
+ *
+ * Exportée pour « A répondu » de la file LinkedIn : une réponse reçue sur un
+ * autre canal arrête les mêmes séquences, **par cette fonction-ci**. Une copie
+ * serait une seconde règle d'arrêt, exactement ce que le jalon 106 a retiré.
  */
-async function stopSequences(contactId: string): Promise<number> {
+export async function stopSequences(contactId: string): Promise<number> {
   const active = await prisma.sequenceEnrollment.findMany({
     where: { contactId, status: "active" },
     select: { id: true },

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { lemlistRetired } from "./linkedin-config";
 import {
   STEP_MODES,
   subjectTagErrors,
@@ -604,6 +605,14 @@ export async function enroll(input: z.infer<typeof enrollSchema>): Promise<Enrol
     touchesByContact.set(touch.contactId, list);
   }
   const now = new Date();
+  /*
+    **« lemlist n'est plus utilisé » lève ce refus, et lui seul.** Le refus du
+    jalon 111 protégeait d'une double prospection par deux outils ; quand l'un
+    des deux est résilié, il ne protège plus personne et bloquerait pour
+    toujours quiconque était en cours de campagne au dernier relevé. Les autres
+    refus (adresse absente, opposition, déjà inscrit) ne bougent pas.
+  */
+  const retired = await lemlistRetired();
 
   for (const contact of contacts) {
     if (contact.email.trim() === "") {
@@ -611,7 +620,9 @@ export async function enroll(input: z.infer<typeof enrollSchema>): Promise<Enrol
       continue;
     }
 
-    const lemlistCampaign = activeLemlistCampaign(touchesByContact.get(contact.id) ?? [], now);
+    const lemlistCampaign = retired
+      ? null
+      : activeLemlistCampaign(touchesByContact.get(contact.id) ?? [], now);
     if (lemlistCampaign !== null) {
       refused.push({
         contactId: contact.id,

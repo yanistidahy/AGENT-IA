@@ -251,6 +251,64 @@ function validate(body: Body): string | null {
   return null;
 }
 
+/**
+ * **Brouillons LinkedIn** (file LinkedIn) : un DM ou un commentaire, reconnus à
+ * leur marqueur de canal.
+ *
+ * Deux régimes. Sans `MOCK_LINKEDIN`, le substitut rend un texte **conforme**,
+ * construit depuis le dossier reçu (prénom, registre, remerciement, un mot du
+ * post) : c'est ce qui prouve que le dossier atteint le modèle. Avec
+ * `MOCK_LINKEDIN` pointant un fichier, il rend **le contenu de ce fichier, tel
+ * quel**, relu à chaque requête : c'est ce qui permet d'injecter un tiret long,
+ * un lien, un terme interdit ou « Aura Flow » et de vérifier que le serveur les
+ * refuse ou les corrige, sans relancer le substitut entre deux cas.
+ */
+const LINKEDIN_FILE = process.env.MOCK_LINKEDIN ?? "";
+let linkedinCalls = 0;
+
+function linkedinAnswer(brief: string): string | null {
+  const dm = brief.includes("Canal : message privé LinkedIn");
+  const comment = brief.includes("Canal : commentaire LinkedIn");
+  if (!dm && !comment) return null;
+
+  if (LINKEDIN_FILE !== "") {
+    try {
+      const forced = readFileSync(LINKEDIN_FILE, "utf8");
+      if (forced.trim() !== "") return forced;
+    } catch {
+      // Fichier absent : on retombe sur le texte conforme.
+    }
+  }
+
+  linkedinCalls += 1;
+  if (dm) {
+    const firstName = /- Prénom : (.+)/.exec(brief)?.[1]?.trim() ?? "";
+    const tu = brief.includes("Registre : tutoiement");
+    const thank = brief.includes("Remercier de la connexion : oui");
+    const greeting = firstName === "" ? "Bonjour," : `Bonjour ${firstName},`;
+    const opening = thank
+      ? tu
+        ? "Merci pour la connexion."
+        : "Merci pour la connexion."
+      : tu
+        ? "Je prends un moment pour te saluer."
+        : "Je prends un moment pour vous saluer.";
+    const body = tu
+      ? "Au plaisir d'échanger avec toi à l'occasion."
+      : "Au plaisir d'échanger avec vous à l'occasion.";
+    return JSON.stringify({ text: `${greeting}\n\n${opening} ${body}\n\nÀ bientôt`, missing: "" });
+  }
+
+  const post = /<<<\n([\s\S]*?)\n>>>/.exec(brief)?.[1] ?? "";
+  const word = post.split(/[^\p{L}]+/u).find((candidate) => candidate.length >= 6) ?? "sujet";
+  const openings = ["Votre point sur", "Ce que vous dites de", "Le passage sur", "Je retiens surtout"];
+  const opening = openings[linkedinCalls % openings.length] ?? "Votre point sur";
+  return JSON.stringify({
+    text: `${opening} « ${word} » rejoint ce que j'observe sur le terrain. La suite mérite d'être creusée.`,
+    missing: "",
+  });
+}
+
 /** Réponse rejouée : cite des identifiants du briefing, plus un inventé. */
 function draftAnswer(brief: string): string {
   /**
@@ -446,7 +504,7 @@ createServer((req, res) => {
           .join("\n");
       })
       .join("\n");
-    const text = draftAnswer(brief);
+    const text = linkedinAnswer(brief) ?? draftAnswer(brief);
 
     // Le chemin de conversation appelle `messages.stream()` : sans SSE, le SDK
     // échoue sur « request ended without sending any chunks ». La version

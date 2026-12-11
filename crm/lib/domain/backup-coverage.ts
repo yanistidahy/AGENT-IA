@@ -92,6 +92,37 @@ export interface SkippedTable {
 }
 
 export const NOT_BACKED_UP: readonly SkippedTable[] = [
+  /*
+    **Le copilote LinkedIn (jalon 118) reste hors du fichier, et ce qui compte
+    y est déjà.** Un DM marqué « Envoyé » et une réponse consignée sont des
+    lignes du journal de prospection et des interactions, deux tables
+    sauvegardées : les chiffres du Pilotage reviennent donc entiers. Ce qui ne
+    revient pas est de la préparation (brouillons), une copie (l'export
+    LinkedIn, réimportable) et quatre réglages dont le défaut est le plus
+    prudent des états.
+  */
+  {
+    model: "LinkedinConfig",
+    label: "Réglages LinkedIn",
+    consequence:
+      "Le plafond de DM revient à vide (aucun brouillon) et « lemlist n'est plus utilisé » à décoché : à reposer dans Réglages.",
+  },
+  {
+    model: "LinkedinConnection",
+    label: "Relations LinkedIn importées",
+    consequence: "À réimporter depuis le fichier Connections.csv. Les fiches contacts, elles, sont sauvegardées.",
+  },
+  {
+    model: "LinkedinPref",
+    label: "Fiches marquées « tutoiement »",
+    consequence: "Les brouillons reviennent au vouvoiement jusqu'à ce que la case soit recochée.",
+  },
+  {
+    model: "LinkedinQueueItem",
+    label: "File LinkedIn",
+    consequence:
+      "Les brouillons en attente sont perdus et se régénèrent (appels repayés). Les messages déjà marqués « Envoyé » restent comptés : ils vivent dans le journal de prospection.",
+  },
   {
     model: "MailLogo",
     label: "Logo des emails",

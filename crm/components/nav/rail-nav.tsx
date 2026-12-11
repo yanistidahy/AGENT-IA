@@ -4,7 +4,7 @@ import Link from "next/link";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { Icon } from "@/components/ui/icon";
 import { moneyShort } from "@/lib/format";
-import { COUNCIL_TITLE, NAV_GROUPS, type NavEntry } from "@/lib/navigation";
+import { COUNCIL_TITLE, navGroups, type NavEntry } from "@/lib/navigation";
 import type { AgentProfile } from "@/lib/api/agents";
 import { Portrait } from "@/components/agents/portrait";
 import type { RailTotals } from "./rail";
@@ -28,7 +28,10 @@ export function RailNav({
   agents,
   dockedSlug,
   onDock,
+  linkedin = false,
 }: {
+  /** Le copilote LinkedIn est allumé : lu par le serveur, jamais sondé ici. */
+  readonly linkedin?: boolean;
   readonly compact: boolean;
   readonly pathname: string;
   readonly totals: RailTotals;
@@ -39,7 +42,7 @@ export function RailNav({
   return (
     <>
       <nav className={compact ? "flex flex-col items-center gap-1" : undefined}>
-        {NAV_GROUPS.map((group) => (
+        {navGroups({ linkedin }).map((group) => (
           <div key={group.title} className={compact ? "contents" : undefined}>
             {!compact && (
               <div className="px-3 pt-4 pb-1.5 text-rail-dim font-mono text-[9.5px] tracking-[0.14em] uppercase">

@@ -791,7 +791,16 @@ export const LEMLIST_STATUS_LABELS: Readonly<Record<string, string>> = {
   missing_key: "clé absente",
   refused: "clé refusée par lemlist",
   unknown: "jamais synchronisé",
+  retired: "n'est plus utilisé",
 };
+
+/**
+ * Ce que disent le relevé, le test de connexion et le panneau quand
+ * l'utilisateur a déclaré « lemlist n'est plus utilisé » (file LinkedIn).
+ * Une seule phrase, pour que les trois surfaces ne se contredisent pas.
+ */
+export const LEMLIST_RETIRED_MESSAGE =
+  "lemlist n'est plus utilisé : aucun appel n'est émis. L'historique importé reste compté à l'identique.";
 
 /** La phrase qui dit quoi faire quand la clé manque, écrite une fois. */
 export const MISSING_KEY_MESSAGE =
