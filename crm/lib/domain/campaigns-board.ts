@@ -171,6 +171,14 @@ export interface CampaignReport {
   readonly status: string;
   readonly leads: number | null;
   readonly leadsLaunched: number | null;
+  /**
+   * **La phrase de pause est tue** quand l'utilisateur a déclaré « lemlist
+   * n'est plus utilisé ». Une campagne en pause dans un outil résilié n'attend
+   * plus qu'on la relance : la phrase serait une alerte sans geste possible.
+   * Seule la phrase disparaît ; l'état, les comptes et la colonne « en
+   * attente » restent ce que le dernier relevé a vu.
+   */
+  readonly muted?: boolean;
 }
 
 /* ------------------------------------------------------- une ligne -------- */
@@ -333,7 +341,7 @@ export function boardLines(
       qualified: line.qualified,
       lastFactAt,
       waiting,
-      notice: pausedNotice({ state, waiting }),
+      notice: seen?.muted === true ? null : pausedNotice({ state, waiting }),
       steps: stepLines(line.rows),
     };
   });

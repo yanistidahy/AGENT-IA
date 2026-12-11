@@ -28,6 +28,9 @@ import { readUsageReport } from "@/lib/api/usage";
 import { CostPanel } from "@/components/settings/cost-panel";
 import { OpenAuditPanel } from "@/components/settings/open-audit-panel";
 import { LemlistPanel } from "@/components/settings/lemlist-panel";
+import { LinkedinPanel } from "@/components/settings/linkedin-panel";
+import { linkedinEnabled } from "@/lib/api/linkedin-flag";
+import { readLinkedinSettings } from "@/lib/api/linkedin-config";
 import { BackfillPanel } from "@/components/settings/backfill-panel";
 import { readLemlistStatus } from "@/lib/api/lemlist-sync";
 import { readOpenAudit } from "@/lib/api/open-audit";
@@ -88,6 +91,7 @@ export default async function ReglagesPage() {
   // Le logo, par la composition partagée avec la route de téléversement :
   // deux compositions finiraient par afficher deux écrans différents.
   const lemlistStatus = await readLemlistStatus();
+  const linkedinSettings = linkedinEnabled() ? await readLinkedinSettings() : null;
   const logo = await readLogoPanelState();
   // La vidéo, même motif : une seule composition, partagée avec sa route.
   const video = await readVideoPanelState();
@@ -172,12 +176,30 @@ export default async function ReglagesPage() {
       backfill={<BackfillPanel />}
       lemlist={
         <LemlistPanel
+          // Le panneau garde son état : la clé le remonte quand « lemlist n'est
+          // plus utilisé » change, sans quoi il afficherait l'état d'avant.
+          key={lemlistStatus.status}
           initial={{
             ...lemlistStatus,
             lastSuccessAt: lemlistStatus.lastSuccessAt?.toISOString() ?? null,
             lastAttemptAt: lemlistStatus.lastAttemptAt?.toISOString() ?? null,
           }}
         />
+      }
+      linkedin={
+        linkedinSettings === null ? undefined : (
+          <LinkedinPanel
+            initial={{
+              lemlistRetired: linkedinSettings.lemlistRetired,
+              dmDailyCap: linkedinSettings.dmDailyCap,
+              thanksDays: linkedinSettings.thanksDays,
+              dmMaxChars: linkedinSettings.dmMaxChars,
+              forbiddenTerms: linkedinSettings.forbiddenTerms,
+              voiceDm: linkedinSettings.voiceDm,
+              voiceComment: linkedinSettings.voiceComment,
+            }}
+          />
+        )
       }
       delays={delays}
       colleagueWarningDays={settingsRow?.colleagueWarningDays ?? 30}

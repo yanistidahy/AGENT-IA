@@ -128,6 +128,32 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 ];
 
 /** Le groupe des agents, rendu à part parce que ses entrées viennent de la base. */
+/**
+ * **L'entrée du copilote LinkedIn**, hors de `NAV_GROUPS`.
+ *
+ * Elle n'existe que derrière `LINKEDIN_COPILOT_ENABLED` : la laisser dans la
+ * liste statique l'afficherait, interrupteur coupé, comme un lien vers une 404.
+ * Le serveur lit le drapeau et le passe au rail ; `navGroups` la glisse alors
+ * après « Départs du jour », parce que c'est une file du matin comme elle.
+ */
+export const LINKEDIN_ENTRY: NavEntry = {
+  label: "LinkedIn",
+  href: "/linkedin",
+  icon: "linkedin",
+  desc: "La file du jour : DM à envoyer de votre main, commentaires à coller.",
+};
+
+export function navGroups(options: { readonly linkedin: boolean }): readonly NavGroup[] {
+  if (!options.linkedin) return NAV_GROUPS;
+  return NAV_GROUPS.map((group, index) => {
+    if (index !== 0) return group;
+    const entries = [...group.entries];
+    const after = entries.findIndex((entry) => entry.href === "/departs");
+    entries.splice(after === -1 ? entries.length : after + 1, 0, LINKEDIN_ENTRY);
+    return { ...group, entries };
+  });
+}
+
 export const COUNCIL_TITLE = "Conseil";
 
 /** Écrans livrés, hors accueil : ce que les cartes de la page d'accueil proposent. */

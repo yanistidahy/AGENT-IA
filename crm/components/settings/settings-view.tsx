@@ -85,6 +85,11 @@ interface SettingsViewProps {
   readonly opens: React.ReactNode;
   readonly lemlist: React.ReactNode;
   readonly backfill: React.ReactNode;
+  /**
+   * La section LinkedIn, **absente** quand `LINKEDIN_COPILOT_ENABLED` n'est pas
+   * mis : la page ne la passe pas, donc l'écran ne la rend pas.
+   */
+  readonly linkedin?: React.ReactNode;
 }
 
 const LIST_LABELS: Array<{ kind: SettingsListKind; label: string }> = [
@@ -111,6 +116,7 @@ export function SettingsView({
   opens,
   lemlist,
   backfill,
+  linkedin,
   tracking,
   limits,
   dailyCap,
@@ -197,6 +203,14 @@ export function SettingsView({
           {backfill}
         </div>
       </Section>
+
+      {linkedin !== undefined && linkedin !== null && (
+        <div id="linkedin">
+          <Section title="LinkedIn" hint="la file du jour, le plafond de brouillons et la voix">
+            {linkedin}
+          </Section>
+        </div>
+      )}
 
       <Section
         title="Coûts de l'API"

@@ -2,6 +2,7 @@ import { readColleagues } from "@/lib/api/account";
 import { listCustomFilters } from "@/lib/api/custom-filters";
 import { enrolledContactIds } from "@/lib/api/campaigns";
 import { ContactsView } from "@/components/contacts/contacts-view";
+import { linkedinEnabled } from "@/lib/api/linkedin-flag";
 import { parseContactsQuery } from "@/lib/api/contact-schemas";
 import {
   contactFacets,
@@ -167,6 +168,7 @@ export default async function ContactsPage({
 
   return (
     <ContactsView
+      linkedin={linkedinEnabled()}
       contacts={contacts}
       owners={owners}
       sources={sources}

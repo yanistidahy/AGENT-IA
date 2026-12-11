@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import {
+  isLinkedinReplyCategory,
   isReplyCategory,
   replyCategoryLabel,
   type OutreachChannel,
@@ -79,7 +80,9 @@ export async function setReplyCategory(
   eventId: string,
   category: string,
 ): Promise<SetCategoryResult> {
-  if (category !== "" && !isReplyCategory(category)) {
+  // « Question » et « Partenaire » viennent des réponses LinkedIn (jalon 118) :
+  // le sélecteur de la fiche doit pouvoir les reposer, pas seulement les lire.
+  if (category !== "" && !isReplyCategory(category) && !isLinkedinReplyCategory(category)) {
     return { ok: false, message: "Catégorie inconnue.", category: "" };
   }
 
@@ -94,7 +97,7 @@ export async function setReplyCategory(
     return { ok: false, message: "Cet événement n'est pas une réponse.", category: "" };
   }
 
-  const value: ReplyCategory | "" = category === "" ? "" : (category as ReplyCategory);
+  const value: ReplyCategory | string = category;
   await prisma.outreachEvent.update({
     where: { id: eventId },
     data: { replyCategory: value },

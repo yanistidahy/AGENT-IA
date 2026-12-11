@@ -274,6 +274,7 @@ disponible localement.
 | `LEMLIST_API_KEY` | **jalon 111** | clé de l'API lemlist — **serveur uniquement**, jamais en base, jamais dans la sauvegarde, jamais rendue par une route. Lue par `lib/api/lemlist-client.ts` et par lui seul |
 | `LEMLIST_WEBHOOK_SECRET` | **jalon 111** | mot de passe partagé du webhook lemlist, comparé à temps constant. **Absente, la route répond 401 et n'écrit rien** |
 | `LEMLIST_BASE_URL` | jalon 111 | joint de vérification : remplace la racine de l'API par un substitut local (`scripts/mock-lemlist.ts`). **Vide en production**, et c'est le cas normal |
+| `LINKEDIN_COPILOT_ENABLED` | **jalon 118** | interrupteur du copilote LinkedIn, comparé à la chaîne `"true"` exactement. **Absent, aucun écran et les routes `/api/linkedin/*` répondent 404** ; le réglage « lemlist n'est plus utilisé » reste alors sans effet. Lu par `lib/api/linkedin-flag.ts` et par lui seul |
 
 Aucune clé n'est lue côté client. Tout appel Anthropic passe par une route
 serveur. `.env` n'est jamais commité ; `.env.example` documente les valeurs.
@@ -384,6 +385,7 @@ déployé, cliquable sur l'URL de production, et validé avant d'ouvrir le suiva
 | 43 | **Le relevé s'explique, les ouvertures se trient** — détail message par message, pixel retiré de la copie « Envoyés », chargements enregistrés et classés | **livré, à valider** |
 | 44 | **L'identifiant stocké n'était pas celui qui partait** — nodemailer en fabriquait un en envoi `raw` ; rattrapage depuis « Envoyés », envois orphelins re-rattachés | **livré, à valider** |
 | 45 | **Une réponse rapprochée qui ne produit rien se voit et se répare** — compteur et bandeau dédiés, relevé auto-réparant, doublons nommés | **livré, à valider** |
+| 118 | **La file LinkedIn, et la fin de lemlist** (lot A du copilote LinkedIn) : lemlist est résilié, plus aucun outil n'envoie d'invitation ni de DM, et **le CRM n'en envoie pas non plus** — ni automatisation de navigateur, ni cookie de session, ni extension, ni lecture d'une page linkedin.com ; il ne publie jamais un post. Il **prépare**, et l'utilisateur envoie de sa main. Tout est additif, derrière `LINKEDIN_COPILOT_ENABLED` : absent, aucun écran, neuf routes en 404, et le réglage de fin de lemlist lui-même reste sans effet. **Fin de lemlist** : un réglage réversible, faux par défaut ; coché, le relevé, le bouton et le test de connexion sortent **avant** le premier appel (mesuré sur le substitut : zéro requête reçue sur trois passages, après un témoin qui en reçoit), l'alerte lemlist se tait, et le refus du jalon 111 — « déjà travaillé par la campagne lemlist » — est levé, lui seul ; l'historique importé reste compté à l'identique, chiffre pour chiffre. **Import des relations** : le CSV officiel « Connections », lignes de notes comprises ; reconnu par URL puis par adresse, créé et marqué « relation LinkedIn » sinon, **listé et jamais fusionné** quand deux fiches répondent ; un second import ne crée rien, et la copie de l'export ne garde pas l'adresse email. **La file du jour** : un plafond quotidien **vide par défaut**, que seul l'utilisateur fixe — vide, zéro brouillon et zéro appel au modèle, la préparation sortant avant même de lire les candidats ; à trois, exactement trois brouillons, la garantie étant une contrainte `(jour, rang)` en base et non une vérification, donc tenue au rechargement et au rejeu du travail. Ordre du brief : nouvelles relations pas encore remerciées, partenaires, prospects en relation jamais contactés. **Quatre gestes** : « Copier et ouvrir » est un **lien** (jamais `window.open`, qu'un téléphone bloque comme une publicité) et n'existe que pour un brouillon prêt et non retouché ; « Envoyé » écrit **un** événement au journal du jalon 109, réclamé dans une transaction, donc un double clic n'écrit pas deux fois ; « Passer » ; « Régénérer », un appel de plus, dit à l'écran. « A répondu » consigne la réponse avec sa catégorie et arrête les séquences email **par la fonction du jalon 41 et le prédicat du jalon 106** : aucune seconde règle. **Commentaire à coller** : lien et texte du post collés par l'utilisateur ; sans texte, refus nommé avant tout appel ; « Publié » écrit un `comment_posted`, qui n'entre pas dans « messages envoyés ». **La voix est imposée par le serveur**, dans des fonctions pures : le tiret long et la formule de fin se **corrigent** (ils ne changent pas le sens), tout le reste — lien, terme interdit, « Aura Flow » ou produit dans un premier message, remerciement manquant, registre, longueur, client cité, contexte manquant — est un **refus nommé**, et un brouillon refusé n'est jamais présenté comme prêt ni copiable ; une retouche à la main repasse par le même juge, sans appel au modèle. Vérifié au clic à 1440 et 390 px sur un jeu de recette, chaque cas de voix **injecté** dans la réponse du substitut. **Défaut de méthode trouvé par la recette** : Chromium ouvrait une pré-connexion vers linkedin.com à chaque appui sur le lien, avant toute requête ; le navigateur de recette n'a désormais plus aucune sortie réseau. Le lot B (commentaires publiés par l'API) n'a **aucune ligne de code** : la documentation officielle ne permet pas d'affirmer qu'un jeton libre-service peut commenter le post d'un autre membre | **livré, à valider** |
 | 117 | **Supprimer une affaire qui a vécu, et un déploiement qui n'était jamais parti** : la capture envoyée montrait **l'ancien menu de contacts**, deux semaines après la fusion du jalon 116 — le code était bon, **le déploiement Railway avait échoué** en 90 secondes (statut GitHub « Deployment failed » sur `9b36fb4`) et rien ne l'avait dit ; la production tournait toujours sur le jalon 115. Un clone propre de `main` construit et démarre dans les conditions de Railway, donc le code n'est pas en cause ; la cause exacte reste **inconnue**, les journaux n'étant pas lisibles d'ici. Leçon de méthode : **une PR fusionnée n'est pas un déploiement**, et le statut se lit désormais après chaque fusion. Côté produit : depuis le jalon 47, une affaire portant un échange, un déplacement, une tâche ou un statut clos **ne se supprimait pas** — juste contre le clic distrait, faux comme règle absolue, puisqu'une affaire de test restait pour toujours dans les pertes. Le refus devient un **second geste**, le chemin du jalon 61 : la confirmation dit ce qui retient, ce qui part, ce qui reste, ce que ça fausse, et il faut **taper le nom exact** ; le serveur relit verdict et nom au moment d'écrire. **Les échanges réels restent** sur la fiche de la personne — celui qui ne portait que l'affaire **hérite** de son contact avant qu'elle disparaisse ; tâches, notes et visites d'étape partent. Une affaire neuve se supprime comme avant. « Supprimer… » entre dans le menu ⋯ d'une carte et **ouvre la fiche sur sa confirmation** plutôt que d'effacer depuis la liste. **Défaut réel trouvé en l'ajoutant** : le menu, posé en `absolute` dans une colonne qui défile, perdait ses dernières entrées sous le bord de l'écran (« Supprimer… » à 916 px dans une fenêtre de 900, « Marquer perdue… » déjà à moitié coupée avant) — il est maintenant rendu en portail, en `fixed`, et s'ouvre vers le haut quand la place manque. Vérifié en base après le clic, à 1440 et 390 px : l'affaire, sa tâche et sa note ont disparu, **les deux échanges sont toujours là** ; un `DELETE` sans nom répond 409 et n'efface rien | **livré, à valider** |
 | 116 | **Choisir un contact : un seul sélecteur, trié par prénom** : un menu qui affiche « Prénom Nom » et trie sur le **nom de famille** se lit comme un menu non trié — on le parcourt entièrement à chaque fois. L'inventaire d'abord : **quatre** endroits choisissaient un contact, avec **trois ordres différents**, et aucun des trois ne correspondait à ce que l'écran montrait (`[{ lastName }, { firstName }]` sur `/affaires` et `/pipeline`, `nameKey` — donc le nom de famille — pour la tâche et l'aperçu d'étape, et pour le compteur manuel un `nameKey` SQL **retrié** ensuite dans le navigateur). Le formulaire de tâche portait en plus **sa propre** recherche, qui ne montrait rien tant qu'on n'avait pas tapé et ne répondait ni aux flèches ni à Échap. Les quatre passent maintenant par un seul composant, qui n'est que le `Combobox` du jalon 6 avec trois réglages (`allowCreate`, `preordered`, `maxRows`) — il n'a ni recherche, ni clavier, ni tri à lui. `allowCreate` manquait, et le compteur manuel disait pourquoi : il proposait « Créer “Camille” » et jetait **silencieusement** la valeur, donc le message se comptait **sans contact** ; un contact se crée depuis `/contacts`, avec son cycle de vie et son consentement, jamais au passage d'un formulaire d'affaire. Une seule fonction décide de l'ordre, du libellé et de la clé de recherche : prénom puis nom en `localeCompare("fr", { sensitivity: "base" })` — « Élodie » voisine d'« Elodie », « aguilera » rangée comme « Aguilera », les homonymes départagés sur l'identifiant pour que l'ordre ne dépende pas de celui de la requête ; les fiches **sans personne en fin de liste** (la chaîne vide est le plus petit préfixe de tout : elles ouvraient le menu, toutes libellées « Fiche sans nom », donc indiscernables) et libellées par leur **adresse** — l'inverse du repli de `contactTitle()`, parce qu'un sélecteur sert à distinguer et que cinq fiches anonymes d'une même marque y porteraient cinq fois le même nom ; et « gio » comme « ami » trouvent Giovanni Amico, l'adresse et la société entrant dans la clé sans s'afficher. La casse se range **à l'affichage et jamais en base** (règle du jalon 10 sur les liens, appliquée aux noms) : un nom entièrement en minuscules ou entièrement en majuscules est capitalisé, un nom où les deux cohabitent — « de La Fontaine », « McDonald » — ressort intact, et la règle s'applique **champ par champ** parce qu'un tableur écrit « Nadia BAKHKHAR », dont le nom assemblé paraîtrait déjà mixte. **Deux défauts du produit trouvés par la recette au clavier** : Échap fermait le **tiroir** en même temps que la liste, donc abandonner une recherche perdait la saisie en cours (`Drawer` écoute `document`, et `stopPropagation()` de React n'y change rien) ; et ouvrir un champ déjà renseigné donnait une liste d'**une** rangée, le libellé affiché servant de terme de recherche — le sélecteur d'une affaire liée à Giovanni ne proposait que Giovanni. Vérifié dans un navigateur à 1440 et 390 px sur onze fiches semées, l'ordre lu **dans le DOM** : « BAKHKHAR » s'affiche rangé et la colonne vaut toujours `BAKHKHAR` après enregistrement | **livré, à valider** |
 | 115 | **Deux tranches de trafic, visibles partout et faciles à remplir** : l'utilisateur a tranché, il travaille avec **deux** segments et plus trois. « Intermédiaires » disparaît — une marque à 12 000 visiteurs **est** une grosse marque —, et la borne haute des petites devient **inclusive** (2 000 à 10 000 inclus, 10 001 est une grosse) parce que le brief l'écrit. Mesuré avant/après sur la base semée : sur les **17 sociétés** laissées par le jalon 114, **2 changent de tranche** (12 000, « intermédiaire » → « grosse ») et aucune ne bascule vers les petites, faute de société à exactement 10 000 ; après avoir semé les cinq bornes du test d'acceptation, **4 déplacements** dont **1 vers les petites** (le 10 000 pile). **La tranche n'est jamais stockée** : aucune colonne de segment au schéma, et une garde statique lit le modèle `Company` pour qu'il en reste ainsi — ce qui se déduit ne se tient pas à jour à la main. **Le reste du jalon est un travail de remplissage** : le trafic était la donnée la moins renseignée du CRM parce qu'il fallait ouvrir un formulaire d'édition pour un seul nombre. Il porte maintenant une **badge qui dit le segment et le chiffre** (« Grosse marque · 24 000 visiteurs/mois », ou « Trafic non renseigné ») sur la fiche société, sur la ligne société d'un contact et dans une **colonne de `/societes` triable, filtrable et éditable en ligne** ; une puce « Trafic non renseigné » porte son compte, et ce compte est **le même nombre** que le bandeau de l'onglet Segments parce qu'il n'existe qu'une requête pour les deux. Un **collage en masse** (domaine ou nom, casse et accents pliés) simule puis applique, et **ne crée jamais de société** : les lignes sans correspondance sont **nommées**, pas avalées. Chaque valeur dit **d'où elle vient** — lemlist, saisi, import — et une valeur humaine n'est toujours jamais écrasée par la synchronisation (règle du jalon 113 v2, étendue à `import`). L'analyse d'entrée accepte « 8000 », « 8 000 » (espace ordinaire, insécable et insécable fine), « 8k », « 8K », « 8,5k », et **refuse le reste avec une phrase** plutôt que de ranger un zéro. Vérifié dans un navigateur à 1440 et 390 px, et contre une **vraie synchronisation** passée par la route du produit contre le substitut versionné : un trafic saisi (24 000, `crm`) **survit** à trois passages, la même fiche vidée **reçoit** le 8 000 de lemlist — donc la première mesure n'était pas de l'inertie —, et un collage de 5 lignes en met **3** à jour, en nomme **2**, et laisse le compte de sociétés **identique**. Défaut trouvé au passage et corrigé dans l'outillage : `reachable()` déclarait « hors de portée » un **lien en milieu de phrase** — un lien qui passe à la ligne occupe plusieurs rectangles, et le centre de leur boîte englobante tombe dans le texte qui les sépare | **livré, à valider** |
@@ -18176,3 +18178,299 @@ par la fiche, où le lien existe. Seul le kanban a un menu par carte.
 d'accès aux journaux de Railway. Si un déploiement échoue de nouveau avec un
 code qui construit proprement ici, c'est le journal de construction de Railway
 qu'il faut lire, pas le dépôt.
+
+## Jalon 118 — la file LinkedIn, et la fin de lemlist
+
+Lot A du « copilote LinkedIn ». Le périmètre a changé deux fois avant la
+première ligne de code, et ce qui en reste tient en trois phrases : **le CRM ne
+publie jamais un post** (un autre outil le fait), **lemlist est résilié** (plus
+aucun outil n'envoie d'invitation ni de DM), et **le CRM n'en envoie pas non
+plus**. Interdits sans exception : automatisation de navigateur, cookie de
+session, extension, lecture automatique d'une page linkedin.com. Le CRM
+**prépare** ; l'utilisateur copie, ouvre LinkedIn lui-même, et envoie.
+
+```
+lib/api/linkedin-flag.ts          l'interrupteur, lu ici et nulle part ailleurs
+lib/api/linkedin-route.ts         linkedinOff() : 404 quand il est coupé
+lib/api/linkedin-config.ts        réglages (ligne unique), lemlistRetired()
+lib/domain/linkedin-voice.ts      les règles de voix : corriger, puis juger — pur
+lib/domain/linkedin-queue.ts      ordre des candidats, plafond, clés — pur
+lib/domain/linkedin-connections.ts  lecture du CSV « Connections », rapprochement — pur
+lib/agents/linkedin-draft.ts      un appel, une réponse {text, missing}
+lib/api/linkedin-queue.ts         la file : préparer, gestes, « A répondu »
+lib/api/linkedin-import.ts        import des relations, effacement
+app/api/linkedin/                 neuf routes, toutes derrière linkedinOff()
+app/(crm)/linkedin/               l'écran, pensé pour le téléphone
+components/linkedin/              ligne, gestes, commentaire, import, historique, bloc de fiche
+components/settings/linkedin-panel.tsx   plafond, voix, « lemlist n'est plus utilisé »
+```
+
+### L'interrupteur
+
+`LINKEDIN_COPILOT_ENABLED`, comparé à `"true"` exactement, lu par un seul
+fichier. Coupé : `/linkedin` répond 404, les neuf routes `/api/linkedin/*`
+aussi, l'entrée du rail, la section de `/reglages` et le bloc de la fiche
+contact ne sont pas rendus — le drapeau descend du serveur en propriété, il
+n'est jamais sondé côté client. **Le réglage de fin de lemlist n'agit pas non
+plus** : un réglage invisible qui changerait le comportement d'un produit censé
+être « celui d'avant » serait le pire des deux mondes.
+
+Quatre tables (migration `58_linkedin_queue`) : `linkedin_config`,
+`linkedin_connections`, `linkedin_prefs`, `linkedin_queue_items`. **Aucune
+n'entre dans la sauvegarde**, et c'est déclaré dans `backup-coverage.ts` avec la
+conséquence de chacune : le plafond revient à vide et la case lemlist à
+décochée, les relations se réimportent, le tutoiement redevient vouvoiement,
+les brouillons en attente se perdent — **les messages marqués « Envoyé »
+restent**, eux, puisqu'ils vivent dans le journal du jalon 109.
+
+### « lemlist n'est plus utilisé »
+
+Une case dans `/reglages`, fausse par défaut, réversible. Une seule question,
+`lemlistRetired()`, cinq appelants :
+
+- le relevé (`syncLemlist`) sort **avant tout appel et sans rien écrire** :
+  l'état stocké reste celui du dernier relevé réel, et décocher reprend où l'on
+  s'était arrêté, borne basse comprise ;
+- le test de connexion répond « hors d'usage » sans appeler ;
+- le panneau lemlist se tait : ni erreur, ni types non rangés, ni ambiguïtés ;
+- l'inscription en campagne lève le refus du jalon 111, **et lui seul** —
+  adresse absente, opposition et « déjà inscrit » ne bougent pas ;
+- le Pilotage tait la phrase « Campagne en pause : N prospects attendent ».
+
+**Le webhook range encore ce qu'il reçoit.** Un fait reçu reste un fait, et
+l'écrire n'appelle personne ; il ne touche simplement plus l'état de connexion.
+Le brief dit « le webhook n'appelle plus lemlist » : il ne l'appelait déjà pas.
+
+Rien de l'historique n'est effacé ni recompté : aucune requête du Pilotage ne
+lit ce réglage pour filtrer.
+
+### L'import des relations
+
+Le CSV officiel « Connections » de l'export de données LinkedIn. L'en-tête est
+**cherchée**, pas supposée en première ligne : le fichier s'ouvre sur quelques
+lignes de notes. Séparateur virgule imposé, dates « 10 Dec 2026 » lues à midi
+UTC, et une date illisible reste `null` — une date inventée ferait remercier
+quelqu'un connecté il y a trois ans.
+
+Rapprochement par URL LinkedIn (normalisée), puis par adresse ; absent, la fiche
+est créée en `Lead`, source « relation LinkedIn ». **Deux fiches pour un même
+critère : la ligne est listée, avec les deux noms, et rattachée à personne.**
+Choisir « la première » attribuerait la relation à la mauvaise personne. Une
+fiche reconnue par adresse reçoit l'URL qui lui manquait ; rien d'autre n'est
+écrit sur une fiche existante. Second import : tout est « déjà connu », zéro
+création. Une fiche supprimée depuis n'est **pas recréée**.
+
+**La copie de l'export ne garde pas l'adresse email** (la colonne n'existe pas),
+et « Effacer les relations importées » la supprime entièrement — les fiches
+créées restent, ce sont des contacts du CRM avec leur propre suppression.
+
+### La file du jour
+
+**Plafond vide par défaut, et vide veut dire rien.** `prepareDay()` sort sur
+`dmDailyCap === null` avant de lire le moindre candidat ; « Préparer un DM » sur
+une fiche est refusé aussi. Zéro est refusé à la saisie plutôt que lu comme
+vide. Le produit ne choisit aucune limite à la place de l'utilisateur.
+
+**« Exactement N » est une contrainte, pas une vérification** :
+`@@unique([day, slot])`. Deux passages concurrents ne peuvent pas créer un
+quatrième brouillon ; le second bute sur la base. Le premier appel d'une ligne
+est réclamé par `calls: 0 → 1`, donc un rejeu ne repaie pas un brouillon déjà
+écrit. **Ouvrir l'écran ne prépare rien** : c'est le passage quotidien
+(`POST /api/cron/daily`) et le bouton « Préparer maintenant » qui le font.
+
+Un brouillon d'un jour précédent encore à traiter **occupe une place** : le
+plafond borne ce que l'utilisateur a devant lui. « Passer » retire la personne
+des propositions automatiques ; « Préparer un DM » sur sa fiche reste ouvert.
+Une ligne demandée à la main ne prend pas de rang du plafond.
+
+Ordre du brief, déterministe à l'intérieur d'un groupe (connexion la plus
+récente, puis identifiant) : nouvelles relations de moins de 14 jours (réglable)
+pas encore remerciées ; partenaires (étiquette ou cycle contenant
+« partenaire ») ; prospects **dont la relation est attestée**, jamais contactés
+sur LinkedIn. Sans relation attestée le message ne peut pas partir, et la ligne
+mangerait une place.
+
+### Les gestes
+
+- **« Copier et ouvrir »** est un `<a target="_blank" rel="noopener noreferrer">`
+  dont le clic copie le texte **affiché** (`execCommand` synchrone, dans le
+  geste). Jamais `window.open` : un téléphone bloque une fenêtre ouverte après
+  coup, jamais un lien suivi par un doigt. Il n'existe que pour un brouillon
+  `ready` **et non retouché** ; une retouche fait apparaître « Vérifier le
+  texte », qui repasse par le juge du serveur sans appel au modèle.
+- **« Envoyé »** réclame la ligne (`state: open → sent`) dans la transaction qui
+  écrit l'interaction et l'événement `activity:<id>` — l'identifiant que
+  `logActivity` et la reprise du jalon 109 posent pour la même interaction, donc
+  ni un double clic ni la reprise ne le doublent. Le message compte dans
+  « messages envoyés », et dans « nouvelles personnes contactées » si c'est le
+  premier fait : ce sont les fonctions du Pilotage qui le décident. L'écran dit,
+  sur la ligne et au retour du geste, de ne pas le recompter au compteur manuel
+  du jalon 112.
+- **« Passer »** ferme la ligne et n'écrit rien au journal.
+- **« Régénérer »** : un appel de plus, annoncé sur le bouton et compté sur la
+  ligne.
+- **« A répondu »**, sur la ligne et sur la fiche : `logActivity` (une note avec
+  son issue), l'événement `reply_received` qu'il vient d'écrire reçoit son canal
+  et sa catégorie, puis `stopSequences()` du jalon 41. L'envoi d'une étape en
+  attente est ensuite refusé par `stateRefusal` / `repliedAfter` du jalon 106.
+  **Aucune seconde règle.** Les catégories « question » et « partenaire » sont
+  additives : `REPLY_CATEGORIES` (sept valeurs, épinglées par un test) n'a pas
+  bougé.
+
+### Le commentaire à coller
+
+L'utilisateur colle le lien **et le texte** du post ; le CRM ne charge jamais le
+lien. Sans texte : refus nommé, avant tout appel — rédiger « une vraie
+réaction » à un contenu non lu serait fabriquer le commentaire générique que
+les règles interdisent. Jamais deux lignes pour un même post (clé unique sur le
+lien normalisé, paramètres de partage retirés). « Publié » écrit un
+`comment_posted`, **un seul écrivain**, aucune interaction : il n'entre pas dans
+« messages envoyés ».
+
+### La voix, côté serveur
+
+`finaliseDm` et `finaliseComment` sont pures, et servent **trois** fois : au
+retour du modèle, à chaque retouche, à chaque régénération. Deux corrections,
+parce qu'elles ne changent pas le sens : le tiret long (le filtre d'Alex,
+jalon 58) et la fin ramenée à « À bientôt », seule sur sa ligne, sans
+signature. **Tout le reste est un refus nommé** : lien, passage à compléter,
+terme interdit (ceux du code — « sans code », études, immatriculation,
+cosmétique — plus ceux de l'utilisateur), client cité (les sociétés clientes,
+hors celle du destinataire), « Aura Flow », produit ou démo dans un premier
+message, formule enthousiaste, remerciement manquant pour une relation récente,
+registre contraire à la fiche, longueur ; pour un commentaire, hashtag, plus de
+trois phrases, formule générique, rien repris du post, même début qu'un
+commentaire récent.
+
+« Aucun fait inventé » n'est pas vérifiable sur un texte : le contrat est donc
+dans la réponse. Le modèle rend `{text, missing}`, et un `missing` non vide
+range la ligne en « à corriger » avec la phrase « Contexte manquant : … ».
+
+Le cadre d'agent est celui d'Alex, sans rien d'ajouté : `anthropic()`,
+`requestFor("draft")`, `modelFor("draft")`, `budgetRefusal()` **avant** l'appel,
+`recordUsage()` après. **Le prompt d'Alex n'est pas repris** : il porte le
+discours de l'entreprise, et le donner pour demander ensuite de s'en taire
+serait organiser la fuite. Les règles et les exemples de l'utilisateur vivent
+dans le réglage (`/reglages`, section LinkedIn) et sont joints au prompt.
+
+### Jalon 118 — ce qui est vérifié
+
+Contre un **vrai PostgreSQL 16**, le serveur standalone, les substituts
+versionnés d'Anthropic et de lemlist, et un navigateur réel à **1440** et
+**390 px** (`reachable()`). **Tous les chiffres ci-dessous viennent d'un jeu de
+recette semé par les tests** (`tests/e2e/linkedin.e2e.ts`,
+`tests/e2e/linkedin-lemlist.e2e.ts`), jamais de données réelles.
+
+1. **Interrupteur coupé** : `/linkedin` et les neuf routes répondent 404 (GET,
+   POST, PUT, PATCH, DELETE), l'accueil ne porte aucun lien `/linkedin`,
+   `/reglages` aucune section ; allumé, 200.
+2. **Fin de lemlist** : témoin d'abord — case décochée, un passage du relevé
+   fait monter le compte de requêtes reçues par le substitut, et l'inscription
+   d'une fiche touchée par lemlist il y a deux jours est refusée. Case cochée
+   **à l'écran** : **0 requête** reçue sur trois passages du relevé, plus le
+   bouton, le test de connexion et un webhook ; la même fiche **s'inscrit** ;
+   les indicateurs de la vue d'ensemble et chaque ligne du tableau des campagnes
+   sont **identiques** avant et après, sur toute l'histoire ; l'alerte lemlist
+   affichée avant a disparu. Décochée : le relevé reprend, le refus revient.
+3. **Import** : un fichier de 5 relations précédé de ses notes — 2 reconnues par
+   URL, 1 par adresse, 1 créée, 1 ambiguë listée avec ses deux fiches et
+   rattachée à personne. Second import : 4 déjà connues, 0 créée.
+4. **Plafond** : vide, 0 ligne, `api_usage` et le journal du substitut
+   inchangés après la route de préparation, le passage quotidien et le refus de
+   « Préparer un DM ». À 3 : exactement 3 brouillons et 3 appels, toujours 3
+   après rechargement, un second « Préparer maintenant » et deux passages
+   quotidiens.
+5. **Voix** : la relation de 3 jours est remerciée d'abord, le partenaire ne
+   l'est pas ; les trois DM finissent par « À bientôt ». **Injectés dans la
+   réponse du substitut** : tiret long et fin manquante corrigés (brouillon
+   prêt, correction dite) ; lien, « sans code », « Aura Flow », remerciement
+   absent, contexte manquant, vouvoiement d'une fiche au tutoiement — chacun
+   refusé avec sa phrase, sans lien « Copier et ouvrir ». Une retouche à la main
+   qui ajoute un lien est refusée **sans appel au modèle**.
+6. **Gestes** : le presse-papiers est le texte affiché, aux deux largeurs, et
+   l'onglet ouvert est le profil. « Envoyé » en double clic puis rejoué par la
+   route : **un** événement, **une** interaction ; la pastille « Messages
+   envoyés » et sa liste prennent +1 ensemble, « nouvelles personnes
+   contactées » aussi.
+7. **« A répondu »** : la séquence s'arrête, et l'étape 2 en attente est refusée
+   à l'envoi forcé — « retiré de la file », puis, le départ remis en attente à
+   la main, « Le contact a répondu ». Aucun envoi.
+8. **Commentaire**, à 390 px : sans texte, refus nommé et aucun appel ; avec,
+   trois phrases au plus, ni lien ni hashtag ; quatre phrases avec hashtag et
+   lien injectées, refusées ; « Publié » écrit un `comment_posted` et laisse le
+   compte des messages inchangé ; un second commentaire sur le même post est
+   refusé.
+9. Les gestes d'une ligne font au moins 44 px de haut et sont à portée à
+   390 px ; la page ne défile pas horizontalement.
+
+Sept gardes statiques de `tests/linkedin-source.test.ts` éprouvées par
+mutation (route sans garde, plafond vide ignoré, commentaire écrit en message,
+`window.open`, colonne email, `fetch` vers linkedin.com, relevé qui n'écoute
+plus la retraite) : chacune rougit, chacune est restaurée.
+
+**Un défaut de méthode, trouvé en lançant la recette et non à la relecture.**
+Servir soi-même les requêtes vers linkedin.com ne suffit pas : Chromium ouvre
+une **pré-connexion** vers la cible d'un lien dès l'appui, avant toute requête.
+Le premier passage en a tenté trois vers www.linkedin.com, toutes refusées par
+le proxy de l'environnement — rien n'a été chargé. Le navigateur de recette est
+désormais lancé avec un proxy mort : seule la boucle locale lui reste
+joignable.
+
+### Jalon 118 — ce qui ne l'est pas
+
+**Aucun appel Anthropic réel.** Les brouillons de la recette viennent du
+substitut. Ce qui est établi : le dossier arrive au modèle, et le serveur
+corrige ou refuse ce qui en revient. Ce qui ne l'est pas : que le modèle
+**écrive bien**, court, sobre et sans rien inventer. Le premier vrai brouillon
+en production le dira.
+
+**« Formulations variées » et « une vraie réaction » ne sont vérifiées qu'à
+gros grain** : un commentaire doit reprendre un mot du post et ne pas commencer
+comme un des cinq précédents. Un commentaire plat mais conforme passe.
+
+**Le relevé d'une invitation acceptée n'existe plus.** Avec lemlist résilié,
+une nouvelle relation n'entre dans la file que par un **nouvel import** du CSV.
+L'export de données LinkedIn se demande à la main et arrive par email : la
+fraîcheur de « nouvelles relations » est celle du dernier fichier importé.
+
+**Une réponse LinkedIn n'est connue que si l'utilisateur clique « A répondu ».**
+Rien ne lit la messagerie LinkedIn, par décision.
+
+**Les quatre tables ne sont pas sauvegardées** (voir plus haut).
+
+**Suite unitaire** : 169 fichiers, 2 383 tests, verts.
+
+**Suite de navigateur existante, et elle n'est pas entièrement verte ici** :
+interrupteur coupé, 46 fichiers — 38 verts, 7 en échec, 1 ignoré (174 tests
+verts, 19 en échec, 11 ignorés) ; interrupteur activé, 48 fichiers — 40 verts
+(les deux nouveaux compris), les **mêmes** 7 en échec (188 verts, 19 en échec,
+11 ignorés). Les 19 échecs (`board-sort`, `campaigns-board`, `contact-export`,
+`contact-picker`, `pilotage`, `segments`, et le `beforeAll` de `visitors`)
+dépendent d'un jeu de recette semé à la main lors des jalons 113 à 116, absent
+de la base reconstruite pour ce jalon. Rejoués sur `main` (`486c3d1`) contre la
+même base : **les mêmes 19 tests, nom pour nom**. Ce n'est donc pas une
+régression de ce jalon, mais ce n'est pas non plus « entièrement verte » : la
+preuve tient à l'identité des échecs avant et après, pas à leur absence.
+
+### Lot B — commentaires publiés par l'API : rien n'est écrit
+
+Le brief demandait de vérifier d'abord, dans la documentation officielle
+(learn.microsoft.com/linkedin), et de s'arrêter si le point 1 était impossible.
+
+1. **Commenter le post d'un autre membre avec `w_member_social` : non
+   affirmable.** La page de l'API Comments exige `w_member_social_feed`, accordé
+   par le programme « Community Management API » (entité légale, application
+   dédiée, revue). Le produit libre-service « Share on LinkedIn » décrit bien
+   son jeton comme permettant de « commenter », mais aucune phrase ne dit qu'un
+   post d'un autre membre est une cible valide. Seul un appel réel trancherait.
+2. L'appel attend un URN (`urn:li:share`, `ugcPost` ou `activity`) ; un lien
+   `/feed/update/urn:li:…` se lit comme une chaîne, mais la forme
+   `/posts/…-activity-<chiffres>-…` n'est pas documentée.
+3. Lire les commentaires reçus : fermé (`r_member_social` est restreint).
+4. Limites : par application et par membre, à la journée UTC ; valeurs non
+   publiées hors du portail développeur.
+5. Pas de jeton de renouvellement en libre-service : 60 jours, puis le membre
+   réautorise.
+
+**La file du lot A reste donc la solution**, jusqu'à décision de l'utilisateur
+(demander l'accès au programme, ou un appel d'essai sous son contrôle).

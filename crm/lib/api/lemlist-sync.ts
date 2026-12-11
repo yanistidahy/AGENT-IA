@@ -6,6 +6,7 @@ import { normalizeCompanyName } from "./company-resolve";
 import { groupOfTitle } from "../domain/contact-group";
 import { syncMayWrite } from "../domain/company-profile";
 import {
+  LEMLIST_RETIRED_MESSAGE,
   LEMLIST_STATUS_LABELS,
   MISSING_KEY_MESSAGE,
   companyDomainOf,
@@ -16,6 +17,7 @@ import {
   type LemlistActivity,
 } from "../domain/lemlist";
 import { recordOutreachEvent } from "./outreach-events";
+import { lemlistRetired } from "./linkedin-config";
 import {
   fetchCampaignStats,
   hasLemlistKey,
@@ -657,7 +659,7 @@ const OVERLAP_MS = 2 * 60 * 60 * 1000;
 
 export interface SyncOutcome {
   readonly ok: boolean;
-  /** `connected` | `missing_key` | `refused` | `unknown` */
+  /** `connected` | `missing_key` | `refused` | `unknown` | `retired` */
   readonly status: string;
   readonly message: string;
   readonly report: ApplyReport | null;
@@ -682,6 +684,24 @@ async function syncRow() {
  * entier plutôt que de laisser un trou que personne ne verrait.
  */
 export async function syncLemlist(): Promise<SyncOutcome> {
+  /*
+    **« lemlist n'est plus utilisé » : on sort avant tout, et sans rien écrire.**
+
+    Ni appel à lemlist, ni ligne d'état touchée. L'état stocké reste celui du
+    dernier relevé réel : rallumer le réglage reprend exactement où l'on s'était
+    arrêté, borne basse comprise. Le passage de quinze minutes continue
+    d'appeler cette route et reçoit un 200 qui dit pourquoi rien n'a été fait.
+  */
+  if (await lemlistRetired()) {
+    return {
+      ok: true,
+      status: "retired",
+      message: LEMLIST_RETIRED_MESSAGE,
+      report: null,
+      fullHistory: false,
+    };
+  }
+
   const state = await syncRow();
   const startedAt = new Date();
 
@@ -798,6 +818,13 @@ export async function applyWebhook(raws: readonly unknown[]): Promise<ApplyRepor
   await syncRow();
   const report = await applyActivities(raws);
   const total = Object.values(report.written).reduce((sum, count) => sum + count, 0);
+  /*
+    lemlist hors d'usage : ce qui arrive encore est **rangé** (un fait reçu
+    reste un fait, et l'écrire n'appelle personne), mais l'état de connexion
+    n'est plus touché. « Clé absente » redeviendrait sinon une alerte sur un
+    outil que l'utilisateur a déclaré ne plus utiliser.
+  */
+  if (await lemlistRetired()) return report;
   await prisma.lemlistSync.update({
     where: { id: "singleton" },
     data: {
@@ -849,10 +876,15 @@ export async function readLemlistStatus(): Promise<LemlistStatus> {
     prisma.lemlistIssue.findMany({ orderBy: { seen: "desc" } }),
   ]);
 
-  const status = hasLemlistKey() ? state.status : "missing_key";
-  const lastError = hasLemlistKey()
-    ? state.lastError
-    : MISSING_KEY_MESSAGE;
+  /*
+    **Hors d'usage l'emporte sur tout le reste**, clé absente comprise : aucune
+    alerte lemlist ne doit subsister une fois le réglage coché. Les comptes
+    d'événements importés, eux, restent affichés tels quels : c'est de
+    l'historique, pas une alerte.
+  */
+  const retired = await lemlistRetired();
+  const status = retired ? "retired" : hasLemlistKey() ? state.status : "missing_key";
+  const lastError = retired ? "" : hasLemlistKey() ? state.lastError : MISSING_KEY_MESSAGE;
 
   return {
     status,
@@ -866,10 +898,10 @@ export async function readLemlistStatus(): Promise<LemlistStatus> {
     byType: grouped
       .map((row) => ({ type: row.type, count: row._count._all }))
       .sort((a, b) => b.count - a.count),
-    unmappedTypes: issues
+    unmappedTypes: (retired ? [] : issues)
       .filter((issue) => issue.kind === "unmapped_type")
       .map((issue) => ({ key: issue.key, detail: issue.detail, seen: issue.seen })),
-    ambiguous: issues
+    ambiguous: (retired ? [] : issues)
       .filter((issue) => issue.kind === "ambiguous_match")
       .map((issue) => ({ key: issue.key, detail: issue.detail, seen: issue.seen })),
   };

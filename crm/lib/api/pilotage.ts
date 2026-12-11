@@ -19,6 +19,7 @@ import { countCompaniesWithoutVisitors } from "./companies";
 import { listContactOptions } from "./contact-options";
 import type { ContactPickerOption } from "../domain/contact-picker";
 import { OUTREACH_CHANNELS } from "../domain/outreach";
+import { lemlistRetired } from "./linkedin-config";
 import { isSizeBucket } from "../domain/size-buckets";
 import { nicheSuggestions, type NicheSuggestion } from "../domain/company-profile";
 import type { CampaignReport } from "../domain/campaigns-board";
@@ -243,6 +244,7 @@ export async function readPilotage(): Promise<PilotageData> {
     }),
     listContactOptions(),
   ]);
+  const lemlistMuted = await lemlistRetired();
 
   return {
     rows,
@@ -281,6 +283,7 @@ export async function readPilotage(): Promise<PilotageData> {
       status: row.status,
       leads: row.leads,
       leadsLaunched: row.leadsLaunched,
+      muted: lemlistMuted,
     })),
     companiesWithoutVisitors: withoutVisitors,
     manual,

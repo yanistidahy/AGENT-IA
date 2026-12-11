@@ -6,6 +6,7 @@ import { listAgentProfiles } from "@/lib/api/agents";
 import { SearchPalette } from "@/components/search/palette";
 import { countOverdueTasks } from "@/lib/api/tasks";
 import { prisma } from "@/lib/db";
+import { linkedinEnabled } from "@/lib/api/linkedin-flag";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,7 @@ export default async function CrmLayout({
         agents={agents.filter((agent) => agent.enabled && !agent.locked)}
         initialCollapsed={railCollapsed}
         logo={brand}
+        linkedin={linkedinEnabled()}
       />
       <main className="flex-1 overflow-y-auto bg-paper">{children}</main>
       <SearchPalette />

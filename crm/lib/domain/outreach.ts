@@ -80,6 +80,13 @@ export const OUTREACH_TYPES = [
   "message_opened",
   "link_clicked",
   "unsubscribed",
+  /*
+    **Un commentaire publié sous un post LinkedIn** (file LinkedIn). C'est un
+    fait à part : il n'est **sélectionné par aucun indicateur**, et surtout pas
+    par « messages envoyés », qui énumère `message_sent` et
+    `linkedin_invite_sent`. Commenter un post n'est pas écrire à quelqu'un.
+  */
+  "comment_posted",
   "other",
 ] as const;
 export type OutreachType = (typeof OUTREACH_TYPES)[number];
@@ -100,6 +107,7 @@ export const TYPE_LABELS: Record<OutreachType, string> = {
   message_opened: "Message ouvert",
   link_clicked: "Lien cliqué",
   unsubscribed: "Désinscription",
+  comment_posted: "Commentaire publié",
   other: "Autre activité",
 };
 
@@ -188,6 +196,24 @@ export function isPositiveReply(category: string): boolean {
   return category === "interested";
 }
 
+/**
+ * **Deux catégories propres à LinkedIn**, posées par « A répondu » sur la file.
+ *
+ * Elles ne rejoignent pas `REPLY_CATEGORIES` : cette liste-là est celle du
+ * sélecteur de la fiche, et l'allonger changerait un écran que ce jalon ne
+ * touche pas. Elles sont lisibles partout où une catégorie s'affiche, et
+ * `isPositiveReply` les ignore toutes deux : une question n'est pas un oui.
+ */
+export const LINKEDIN_REPLY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  question: "Question",
+  partner: "Partenaire",
+};
+
+export function isLinkedinReplyCategory(value: string): boolean {
+  return Object.prototype.hasOwnProperty.call(LINKEDIN_REPLY_CATEGORY_LABELS, value);
+}
+
 export function replyCategoryLabel(category: string): string {
-  return isReplyCategory(category) ? REPLY_CATEGORY_LABELS[category] : UNCATEGORISED_LABEL;
+  if (isReplyCategory(category)) return REPLY_CATEGORY_LABELS[category];
+  return LINKEDIN_REPLY_CATEGORY_LABELS[category] ?? UNCATEGORISED_LABEL;
 }

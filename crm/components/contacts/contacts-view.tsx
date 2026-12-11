@@ -37,6 +37,8 @@ import type { Alert } from "@/lib/domain/types";
 import type { LinkableDeal } from "./link-deal";
 
 interface ContactsViewProps extends ContactFormOptions {
+  /** Copilote LinkedIn activé (`LINKEDIN_COPILOT_ENABLED`), lu côté serveur. */
+  readonly linkedin?: boolean;
   readonly contacts: readonly ContactRecord[];
   readonly settings: PilotageSettings;
   readonly linkableDeals: readonly LinkableDeal[];
@@ -109,6 +111,7 @@ export function ContactsView({
   unidentifiedCount,
   companyOptions,
   tagCounts,
+  linkedin = false,
   ...options
 }: ContactsViewProps) {
   const router = useRouter();
@@ -350,6 +353,7 @@ export function ContactsView({
         offers={offers}
         defaultOffer={defaultOffer}
         onChanged={refresh}
+        linkedin={linkedin}
       />
 
       <Drawer
