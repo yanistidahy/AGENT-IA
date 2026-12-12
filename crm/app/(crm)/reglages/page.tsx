@@ -29,6 +29,8 @@ import { CostPanel } from "@/components/settings/cost-panel";
 import { OpenAuditPanel } from "@/components/settings/open-audit-panel";
 import { LemlistPanel } from "@/components/settings/lemlist-panel";
 import { LinkedinPanel } from "@/components/settings/linkedin-panel";
+import { LinkedinAccountPanel } from "@/components/settings/linkedin-account";
+import { readAccountStatus } from "@/lib/api/linkedin-account";
 import { linkedinEnabled } from "@/lib/api/linkedin-flag";
 import { readLinkedinSettings } from "@/lib/api/linkedin-config";
 import { BackfillPanel } from "@/components/settings/backfill-panel";
@@ -44,7 +46,13 @@ import { readDeployInfo } from "@/lib/deploy-info";
 
 export const dynamic = "force-dynamic";
 
-export default async function ReglagesPage() {
+export default async function ReglagesPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = await searchParams;
+  const one = (value: string | string[] | undefined) => (typeof value === "string" ? value : "");
   const [
     sequences,
     stages,
@@ -92,6 +100,8 @@ export default async function ReglagesPage() {
   // deux compositions finiraient par afficher deux écrans différents.
   const lemlistStatus = await readLemlistStatus();
   const linkedinSettings = linkedinEnabled() ? await readLinkedinSettings() : null;
+  const linkedinAccount = linkedinEnabled() ? await readAccountStatus() : null;
+  const linkedinReturn = one(query["linkedin"]);
   const logo = await readLogoPanelState();
   // La vidéo, même motif : une seule composition, partagée avec sa route.
   const video = await readVideoPanelState();
@@ -187,18 +197,24 @@ export default async function ReglagesPage() {
         />
       }
       linkedin={
-        linkedinSettings === null ? undefined : (
-          <LinkedinPanel
-            initial={{
-              lemlistRetired: linkedinSettings.lemlistRetired,
-              dmDailyCap: linkedinSettings.dmDailyCap,
-              thanksDays: linkedinSettings.thanksDays,
-              dmMaxChars: linkedinSettings.dmMaxChars,
-              forbiddenTerms: linkedinSettings.forbiddenTerms,
-              voiceDm: linkedinSettings.voiceDm,
-              voiceComment: linkedinSettings.voiceComment,
-            }}
-          />
+        linkedinSettings === null || linkedinAccount === null ? undefined : (
+          <>
+            <LinkedinAccountPanel
+              status={linkedinAccount}
+              returned={linkedinReturn === "" ? null : { code: linkedinReturn, message: one(query["linkedinMessage"]) }}
+            />
+            <LinkedinPanel
+              initial={{
+                lemlistRetired: linkedinSettings.lemlistRetired,
+                dmDailyCap: linkedinSettings.dmDailyCap,
+                thanksDays: linkedinSettings.thanksDays,
+                dmMaxChars: linkedinSettings.dmMaxChars,
+                forbiddenTerms: linkedinSettings.forbiddenTerms,
+                voiceDm: linkedinSettings.voiceDm,
+                voiceComment: linkedinSettings.voiceComment,
+              }}
+            />
+          </>
         )
       }
       delays={delays}

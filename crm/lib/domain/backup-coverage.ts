@@ -118,6 +118,12 @@ export const NOT_BACKED_UP: readonly SkippedTable[] = [
     consequence: "Les brouillons reviennent au vouvoiement jusqu'à ce que la case soit recochée.",
   },
   {
+    model: "LinkedinAccount",
+    label: "Connexion LinkedIn (jeton)",
+    consequence:
+      "Exclue exprès : un jeton d'accès n'a rien à faire dans un fichier qu'on télécharge. Après une restauration, reconnecter LinkedIn dans Réglages (un clic).",
+  },
+  {
     model: "LinkedinQueueItem",
     label: "File LinkedIn",
     consequence:

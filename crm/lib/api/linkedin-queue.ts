@@ -6,6 +6,7 @@ import { optedOut } from "../domain/lost";
 import { contactTitle } from "../domain/contact-identity";
 import {
   DRAFT_STATE_LABELS,
+  QUEUE_STATES,
   commentDedupeKey,
   daysSince,
   dmDedupeKey,
@@ -89,6 +90,11 @@ export interface QueueLine {
   readonly doneAt: string | null;
   readonly repliedAt: string | null;
   readonly replyLabel: string;
+  /** `api` quand le commentaire est parti par l'API LinkedIn (jalon 119). */
+  readonly postedVia: string;
+  readonly commentUrn: string;
+  /** La dernière réponse de l'API, refus nommé ou résultat incertain. */
+  readonly apiDetail: string;
 }
 
 export interface QueueView {
@@ -153,9 +159,7 @@ function toLine(row: NonNullable<LineRow>): QueueLine {
     corrections: lines
       .filter((entry) => entry.startsWith(CORRECTION_PREFIX))
       .map((entry) => entry.slice(CORRECTION_PREFIX.length)),
-    state: (["open", "sent", "skipped", "published"] as const).includes(row.state as QueueState)
-      ? (row.state as QueueState)
-      : "open",
+    state: QUEUE_STATES.includes(row.state as QueueState) ? (row.state as QueueState) : "open",
     calls: row.calls,
     firstMessage: row.firstMessage,
     mustThank: row.mustThank,
@@ -166,10 +170,19 @@ function toLine(row: NonNullable<LineRow>): QueueLine {
     doneAt: row.doneAt?.toISOString() ?? null,
     repliedAt: row.repliedAt?.toISOString() ?? null,
     replyLabel: row.replyCategory === "" ? "" : replyCategoryLabel(row.replyCategory),
+    postedVia: row.postedVia,
+    commentUrn: row.commentUrn,
+    apiDetail: row.apiDetail,
   };
 }
 
 /* ------------------------------------------------------------ la lecture --- */
+
+/**
+ * Les lignes qui attendent encore un geste : ouvertes, en cours de publication
+ * par l'API, ou incertaines (à vérifier sur LinkedIn, puis « Publié » ou « Passer »).
+ */
+const STILL_OPEN = ["open", "posting", "uncertain"] as const;
 
 /** Combien de DM envoyés sans réponse l'écran montre : une borne d'affichage. */
 const AWAITING_SHOWN = 30;
@@ -181,12 +194,12 @@ export async function readQueue(now = new Date()): Promise<QueueView> {
 
   const [open, done, awaiting] = await Promise.all([
     prisma.linkedinQueueItem.findMany({
-      where: { state: "open" },
+      where: { state: { in: [...STILL_OPEN] } },
       include: lineInclude,
       orderBy: [{ kind: "desc" }, { day: "asc" }, { slot: "asc" }, { createdAt: "asc" }],
     }),
     prisma.linkedinQueueItem.findMany({
-      where: { state: { not: "open" }, day },
+      where: { state: { notIn: [...STILL_OPEN] }, day },
       include: lineInclude,
       orderBy: { doneAt: "desc" },
     }),
@@ -267,9 +280,20 @@ const INTERRUPTED_AFTER_MS = 5 * 60_000;
  * appel dont on ignore l'issue ne se retente pas sans qu'on le demande.
  */
 async function markInterrupted(now: Date): Promise<void> {
+  const before = new Date(now.getTime() - INTERRUPTED_AFTER_MS);
   await prisma.linkedinQueueItem.updateMany({
-    where: { draftState: "pending", updatedAt: { lt: new Date(now.getTime() - INTERRUPTED_AFTER_MS) } },
+    where: { draftState: "pending", updatedAt: { lt: before } },
     data: { draftState: "failed", issues: "Rédaction interrompue : utilisez « Régénérer »." },
+  });
+  // Une publication par l'API réclamée et jamais conclue (serveur arrêté en
+  // plein appel) : on ne sait pas si elle est partie. Incertaine, jamais retentée.
+  await prisma.linkedinQueueItem.updateMany({
+    where: { state: "posting", updatedAt: { lt: before } },
+    data: {
+      state: "uncertain",
+      apiDetail:
+        "Publication interrompue : le commentaire est peut-être parti. Rien ne sera retenté. Vérifiez sur LinkedIn ; s'il y est, marquez « Publié ».",
+    },
   });
 }
 
@@ -776,14 +800,17 @@ export async function saveText(id: string, text: string): Promise<GestureOutcome
   }
 
   const verdict = await judge(row, text, await readLinkedinSettings());
-  await prisma.linkedinQueueItem.update({
-    where: { id },
+  // Conditionné à « ouverte » : une ligne réclamée entre-temps par la
+  // publication API ne voit pas son texte changer sous elle.
+  const saved = await prisma.linkedinQueueItem.updateMany({
+    where: { id, state: "open" },
     data: {
       text: verdict.text,
       draftState: verdict.issues.length === 0 ? "ready" : "flagged",
       issues: encodeVerdict(verdict),
     },
   });
+  if (saved.count !== 1) return { ok: false, status: 409, message: "Cette ligne est déjà traitée." };
   return {
     ok: true,
     message: verdict.issues.length === 0 ? "Texte vérifié : prêt." : "Texte enregistré, mais à corriger.",
@@ -859,7 +886,7 @@ export async function markSent(id: string, now = new Date()): Promise<GestureOut
 /** « Passer » : la ligne se ferme, rien n'est écrit au journal. */
 export async function markSkipped(id: string, now = new Date()): Promise<GestureOutcome> {
   const claimed = await prisma.linkedinQueueItem.updateMany({
-    where: { id, state: "open" },
+    where: { id, state: { in: ["open", "uncertain"] } },
     data: { state: "skipped", doneAt: now },
   });
   if (claimed.count !== 1) {
@@ -881,26 +908,14 @@ export async function markPublished(id: string, now = new Date()): Promise<Gestu
   if (row.kind !== "comment") return { ok: false, status: 400, message: "Seul un commentaire se marque « Publié »." };
 
   const written = await prisma.$transaction(async (tx) => {
+    // « Ouverte », ou « incertaine » : l'utilisateur a vérifié sur LinkedIn que
+    // l'appel interrompu avait bien publié.
     const claimed = await tx.linkedinQueueItem.updateMany({
-      where: { id, state: "open" },
+      where: { id, state: { in: ["open", "uncertain"] } },
       data: { state: "published", doneAt: now },
     });
     if (claimed.count !== 1) return false;
-    const author =
-      row.contactId === null
-        ? null
-        : await tx.contact.findUnique({ where: { id: row.contactId }, select: { companyId: true } });
-    await recordOutreachEvent(tx, {
-      contactId: row.contactId,
-      companyId: author?.companyId ?? null,
-      channel: "other",
-      type: "comment_posted",
-      occurredAt: now,
-      owner: await ownerOrDefault(tx, ""),
-      source: "crm",
-      externalId: `linkedin-comment:${id}`,
-      detail: row.postUrl,
-    });
+    await writeCommentPosted(tx, row, now);
     return true;
   });
 
@@ -911,6 +926,41 @@ export async function markPublished(id: string, now = new Date()): Promise<Gestu
       : "Déjà marqué : rien n'a été écrit une seconde fois.",
     line: await lineOf(id),
   };
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * **Le seul écrivain de `comment_posted`**, qu'il vienne de « Publié » ou de
+ * la publication par l'API : la clé `linkedin-comment:<ligne>` est la même,
+ * donc un commentaire ne peut pas compter deux fois quel que soit le chemin.
+ * Appelé dans la transaction qui a réclamé la ligne.
+ */
+export async function writeCommentPosted(
+  tx: Tx,
+  row: { readonly id: string; readonly contactId: string | null; readonly postUrl: string },
+  now: Date,
+): Promise<void> {
+  const author =
+    row.contactId === null
+      ? null
+      : await tx.contact.findUnique({ where: { id: row.contactId }, select: { companyId: true } });
+  await recordOutreachEvent(tx, {
+    contactId: row.contactId,
+    companyId: author?.companyId ?? null,
+    channel: "other",
+    type: "comment_posted",
+    occurredAt: now,
+    owner: await ownerOrDefault(tx, ""),
+    source: "crm",
+    externalId: `linkedin-comment:${row.id}`,
+    detail: row.postUrl,
+  });
+}
+
+/** La ligne telle que l'écran la montre, pour les modules voisins. */
+export async function queueLine(id: string): Promise<QueueLine | null> {
+  return lineOf(id);
 }
 
 /* ------------------------------------------------------- « A répondu » ----- */

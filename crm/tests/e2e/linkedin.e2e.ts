@@ -69,8 +69,13 @@ function profile(slug: string): string {
   return `https://www.linkedin.com/in/${slug}-e2e118`;
 }
 
+/** Le jour de Paris d'il y a `days` jours, écrit comme l'export : le produit compte en jours de Paris. */
 function daysAgo(days: number): string {
-  const date = new Date(Date.now() - days * 86_400_000);
+  const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" })
+    .format(new Date())
+    .split("-")
+    .map(Number);
+  const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) - days, 12));
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   return `${date.getUTCDate()} ${months[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
 }
