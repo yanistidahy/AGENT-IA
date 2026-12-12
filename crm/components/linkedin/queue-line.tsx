@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Tag } from "@/components/ui/primitives";
 import { ReplyForm } from "./reply-form";
 import { LineGestures } from "./line-gestures";
+import { ApiPublish, type ApiState } from "./api-publish";
 import { FIELD, send, type Feedback, type QueueLine } from "./shared";
 
 /**
@@ -22,10 +23,11 @@ import { FIELD, send, type Feedback, type QueueLine } from "./shared";
  */
 interface QueueLineCardProps {
   readonly line: QueueLine;
+  readonly api: ApiState;
   readonly onChanged: (line: QueueLine | null, feedback: Feedback) => void;
 }
 
-type Action = "sent" | "skip" | "regenerate" | "published";
+type Action = "sent" | "skip" | "regenerate" | "published" | "api";
 
 function tone(state: QueueLine["draftState"]) {
   if (state === "ready") return "win" as const;
@@ -33,7 +35,7 @@ function tone(state: QueueLine["draftState"]) {
   return "gold" as const;
 }
 
-export function QueueLineCard({ line, onChanged }: QueueLineCardProps) {
+export function QueueLineCard({ line, api, onChanged }: QueueLineCardProps) {
   const [text, setText] = useState(line.text);
   const [busy, setBusy] = useState<Action | "verify" | null>(null);
   const [replying, setReplying] = useState(false);
@@ -129,6 +131,11 @@ export function QueueLineCard({ line, onChanged }: QueueLineCardProps) {
           ))}
         </ul>
       )}
+      {line.apiDetail !== "" && (
+        <p data-line-api-detail className="mt-2 rounded-control border border-[#E8C37A] bg-gold-l p-2.5 text-[12.5px] text-gold-d">
+          {line.apiDetail}
+        </p>
+      )}
       {line.corrections.length > 0 && (
         <p data-line-corrections className="mt-2 text-[12px] text-muted">
           Corrigé par le serveur : {line.corrections.join(" ; ")}.
@@ -149,15 +156,18 @@ export function QueueLineCard({ line, onChanged }: QueueLineCardProps) {
           />
         </div>
       ) : (
-        <LineGestures
-          line={line}
-          text={text}
-          dirty={dirty}
-          busy={busy}
-          onAct={(action) => void act(action)}
-          onVerify={() => void verify()}
-          onReply={() => setReplying(true)}
-        />
+        <>
+          <ApiPublish line={line} api={api} dirty={dirty} busy={busy !== null} onPublish={() => void act("api")} />
+          <LineGestures
+            line={line}
+            text={text}
+            dirty={dirty}
+            busy={busy}
+            onAct={(action) => void act(action)}
+            onVerify={() => void verify()}
+            onReply={() => setReplying(true)}
+          />
+        </>
       )}
     </article>
   );

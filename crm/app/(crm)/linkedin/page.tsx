@@ -4,6 +4,7 @@ import { readQueue } from "@/lib/api/linkedin-queue";
 import { readConnectionsOverview } from "@/lib/api/linkedin-import";
 import { listContactOptions } from "@/lib/api/contact-options";
 import { QueueView } from "@/components/linkedin/queue-view";
+import { readAccountStatus } from "@/lib/api/linkedin-account";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +18,11 @@ export const dynamic = "force-dynamic";
 export default async function LinkedinPage() {
   if (!linkedinEnabled()) notFound();
 
-  const [queue, overview, contacts] = await Promise.all([
+  const [queue, overview, contacts, account] = await Promise.all([
     readQueue(),
     readConnectionsOverview(),
     listContactOptions(),
+    readAccountStatus(),
   ]);
 
   return (
@@ -28,6 +30,14 @@ export default async function LinkedinPage() {
       initial={queue}
       contacts={contacts}
       connections={{ ...overview, lastImportAt: overview.lastImportAt?.toISOString() ?? null }}
+      api={{
+        connected: account.connected,
+        ready: account.ready,
+        blocked: account.blocked,
+        expiry: account.expiry,
+        daysLeft: account.daysLeft,
+        haltLabel: account.halt?.label ?? "",
+      }}
     />
   );
 }

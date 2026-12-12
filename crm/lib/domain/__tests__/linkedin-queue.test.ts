@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   LINKEDIN_REPLY_CHOICES,
   commentDedupeKey,
+  daysSince,
   dmDedupeKey,
   freeSlots,
   isLinkedinPostUrl,
@@ -21,6 +22,7 @@ import {
   isLinkedinReplyCategory,
   replyCategoryLabel,
 } from "../outreach";
+import { parseConnectedOn } from "../linkedin-connections";
 import { ANSWERED_OUTCOMES } from "../status";
 import { SENT_TYPES, messagesSent, type EventRow } from "../pilotage";
 
@@ -95,14 +97,15 @@ describe("l'ordre de la file", () => {
     );
     expect(ranked.find((row) => row.contactId === "j3")?.mustThank).toBe(true);
     expect(ranked.find((row) => row.contactId === "j15")?.mustThank).toBe(false);
-    expect(ranked.find((row) => row.contactId === "j3")?.reasonText).toContain("il y a 2 jours");
+    expect(ranked.find((row) => row.contactId === "j3")?.reasonText).toContain("il y a 3 jours");
   });
 
   it("le délai de remerciement est celui du réglage, borne incluse", () => {
-    // Quatorze jours pleins écoulés : encore à remercier. Quinze : plus.
-    expect(isRecentConnection(day("2026-11-26"), NOW, 14)).toBe(true);
-    expect(isRecentConnection(day("2026-11-25"), NOW, 14)).toBe(false);
-    expect(isRecentConnection(day("2026-11-25"), NOW, 30)).toBe(true);
+    // Jours calendaires de Paris : le 27 novembre est à 14 jours du 11 décembre,
+    // encore à remercier ; le 26, à 15, plus.
+    expect(isRecentConnection(day("2026-11-27"), NOW, 14)).toBe(true);
+    expect(isRecentConnection(day("2026-11-26"), NOW, 14)).toBe(false);
+    expect(isRecentConnection(day("2026-11-26"), NOW, 30)).toBe(true);
     expect(isRecentConnection(null, NOW, 14)).toBe(false);
   });
 
@@ -239,5 +242,25 @@ describe("un commentaire publié n'est pas un message envoyé", () => {
   it("« messages envoyés » compte le DM de la file et ignore le commentaire", () => {
     const rows = [row("message_sent", "linkedin_message"), row("comment_posted", "other")];
     expect(messagesSent(rows).map((entry) => entry.type)).toEqual(["message_sent"]);
+  });
+});
+
+describe("l'âge d'une relation se compte en jours calendaires de Paris", () => {
+  const parsed = parseConnectedOn("9 Dec 2026");
+  if (parsed === null) throw new Error("date d'export illisible");
+  const ninth: Date = parsed;
+
+  it("une relation du 9 lue le 12 au matin a 3 jours, pas 2", () => {
+    expect(daysSince(ninth, new Date("2026-12-12T07:59:00Z"))).toBe(3);
+    expect(daysSince(ninth, new Date("2026-12-12T22:30:00Z"))).toBe(3);
+  });
+
+  it("à 23 h 30 UTC, Paris est déjà le lendemain", () => {
+    expect(daysSince(ninth, new Date("2026-12-12T23:30:00Z"))).toBe(4);
+  });
+
+  it("le jour même vaut zéro, et jamais moins", () => {
+    expect(daysSince(ninth, new Date("2026-12-09T06:00:00Z"))).toBe(0);
+    expect(daysSince(ninth, new Date("2026-12-01T12:00:00Z"))).toBe(0);
   });
 });

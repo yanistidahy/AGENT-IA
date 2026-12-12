@@ -1,3 +1,4 @@
+import { parisDayKey } from "./mailbox-cap";
 import { fold } from "./text";
 
 /**
@@ -27,8 +28,13 @@ export type QueueKind = (typeof QUEUE_KINDS)[number];
 export const QUEUE_REASONS = ["new_connection", "partner", "prospect", "manual", "comment"] as const;
 export type QueueReason = (typeof QUEUE_REASONS)[number];
 
-/** L'état de la ligne : ce que l'utilisateur en a fait. */
-export const QUEUE_STATES = ["open", "sent", "skipped", "published"] as const;
+/**
+ * L'état de la ligne : ce que l'utilisateur en a fait. `posting` et
+ * `uncertain` n'existent que pour un commentaire publié par l'API (jalon 119) :
+ * réclamée avant l'appel, puis incertaine si l'appel n'a pas dit s'il avait
+ * publié. Une ligne incertaine n'est **jamais** retentée.
+ */
+export const QUEUE_STATES = ["open", "sent", "skipped", "published", "posting", "uncertain"] as const;
 export type QueueState = (typeof QUEUE_STATES)[number];
 
 /** L'état du texte : ce que le serveur en pense. */
@@ -70,9 +76,20 @@ export interface QueueCandidate {
 
 const DAY_MS = 86_400_000;
 
-/** Nombre de jours pleins écoulés depuis la connexion, jamais négatif. */
+/**
+ * Nombre de jours **calendaires** entre la connexion et aujourd'hui à Paris,
+ * jamais négatif.
+ *
+ * L'export ne donne qu'une date, rangée à midi UTC par `parseConnectedOn` : son
+ * jour UTC est donc le jour de l'export. Compter des tranches de 24 h depuis ce
+ * midi faisait dire « il y a 2 jours » le matin à une relation du 9 lue le 12
+ * (défaut du jalon 118, trouvé par la recette lancée avant midi).
+ */
 export function daysSince(connectedOn: Date, now: Date): number {
-  return Math.max(0, Math.floor((now.getTime() - connectedOn.getTime()) / DAY_MS));
+  const [year, month, day] = parisDayKey(now).split("-").map(Number);
+  const today = Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+  const connected = Date.UTC(connectedOn.getUTCFullYear(), connectedOn.getUTCMonth(), connectedOn.getUTCDate());
+  return Math.max(0, Math.round((today - connected) / DAY_MS));
 }
 
 /**

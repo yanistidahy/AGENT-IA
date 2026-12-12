@@ -18,7 +18,7 @@ interface LineGesturesProps {
   readonly text: string;
   readonly dirty: boolean;
   readonly busy: string | null;
-  readonly onAct: (action: "sent" | "skip" | "regenerate" | "published") => void;
+  readonly onAct: (action: "sent" | "skip" | "regenerate" | "published" | "api") => void;
   readonly onVerify: () => void;
   readonly onReply: () => void;
 }
@@ -29,13 +29,16 @@ export function LineGestures({ line, text, dirty, busy, onAct, onVerify, onReply
   const target = isDm ? line.profileUrl : line.postUrl;
   const ready = line.draftState === "ready" && !dirty;
   const pending = line.draftState === "pending";
-  const locked = busy !== null || pending;
+  // Réclamée ou incertaine après un appel à l'API : seuls « Publié » et
+  // « Passer » restent, et rien ne se régénère ni ne se recopie.
+  const apiPending = line.state === "posting" || line.state === "uncertain";
+  const locked = busy !== null || pending || line.state === "posting";
 
   const copy = () => setCopied(copyNow(text));
 
   return (
     <div className="mt-3 space-y-2">
-      {dirty ? (
+      {apiPending ? null : dirty ? (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -118,16 +121,18 @@ export function LineGestures({ line, text, dirty, busy, onAct, onVerify, onReply
         >
           Passer
         </button>
-        <button
-          type="button"
-          data-gesture="regenerate"
-          disabled={locked}
-          onClick={() => onAct("regenerate")}
-          className={`${BUTTON} ${QUIET}`}
-          title="Un appel de plus au modèle"
-        >
-          {busy === "regenerate" ? "Rédaction…" : "Régénérer (1 appel de plus)"}
-        </button>
+        {!apiPending && (
+          <button
+            type="button"
+            data-gesture="regenerate"
+            disabled={locked}
+            onClick={() => onAct("regenerate")}
+            className={`${BUTTON} ${QUIET}`}
+            title="Un appel de plus au modèle"
+          >
+            {busy === "regenerate" ? "Rédaction…" : "Régénérer (1 appel de plus)"}
+          </button>
+        )}
         {isDm && line.contactId !== null && (
           <button type="button" data-gesture="replied" disabled={busy !== null} onClick={onReply} className={`${BUTTON} ${QUIET}`}>
             A répondu

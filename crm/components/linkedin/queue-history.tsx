@@ -24,6 +24,8 @@ const STATE_LABELS: Readonly<Record<QueueLine["state"], string>> = {
   sent: "Envoyé",
   skipped: "Passé",
   published: "Publié",
+  posting: "Publication en cours",
+  uncertain: "Résultat incertain",
 };
 
 function Row({ line, onChanged }: { line: QueueLine; onChanged: QueueHistoryProps["onChanged"] }) {
@@ -48,7 +50,9 @@ function Row({ line, onChanged }: { line: QueueLine; onChanged: QueueHistoryProp
             <Tag tone="win">A répondu{line.replyLabel === "" ? "" : ` · ${line.replyLabel}`}</Tag>
           </span>
         ) : (
-          <Tag tone={line.state === "skipped" ? "mute" : "brand"}>{STATE_LABELS[line.state]}</Tag>
+          <Tag tone={line.state === "skipped" ? "mute" : "brand"}>
+            {line.postedVia === "api" ? "Publié par l'API" : STATE_LABELS[line.state]}
+          </Tag>
         )}
         {canReply && !replying && (
           <button type="button" data-gesture="replied" onClick={() => setReplying(true)} className={`${BUTTON} ${QUIET}`}>

@@ -7,6 +7,7 @@ import {
   saveText,
   type GestureOutcome,
 } from "@/lib/api/linkedin-queue";
+import { publishViaApi } from "@/lib/api/linkedin-publish";
 import { linkedinOff } from "@/lib/api/linkedin-route";
 import { badRequest, conflict, invalidPayload, jsonOk, notFound, serverError } from "@/lib/api/errors";
 import { readJson } from "@/lib/api/request";
@@ -16,7 +17,7 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 const textSchema = z.object({ text: z.string().max(8000) });
-const actionSchema = z.object({ action: z.enum(["sent", "skip", "regenerate", "published"]) });
+const actionSchema = z.object({ action: z.enum(["sent", "skip", "regenerate", "published", "api"]) });
 
 function respond(outcome: GestureOutcome) {
   if (outcome.ok) return jsonOk(outcome);
@@ -42,7 +43,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 }
 
-/** Les quatre gestes d'une ligne : « Envoyé », « Passer », « Régénérer », « Publié ». */
+/**
+ * Les gestes d'une ligne : « Envoyé », « Passer », « Régénérer », « Publié »,
+ * et pour un commentaire prêt, « Publier par l'API » (jalon 119).
+ */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const off = linkedinOff();
   if (off !== null) return off;
@@ -63,6 +67,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return respond(await regenerate(id));
       case "published":
         return respond(await markPublished(id));
+      case "api":
+        return respond(await publishViaApi(id));
     }
   } catch (error) {
     return serverError("POST /api/linkedin/queue/[id]", error);

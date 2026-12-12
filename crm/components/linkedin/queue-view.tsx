@@ -7,6 +7,7 @@ import { QueueLineCard } from "./queue-line";
 import { CommentForm } from "./comment-form";
 import { ConnectionsImport, type ConnectionsState } from "./connections-import";
 import { QueueHistory } from "./queue-history";
+import type { ApiState } from "./api-publish";
 import { BUTTON, PRIMARY, send, type Feedback, type QueueLine, type QueueView as View } from "./shared";
 
 /**
@@ -25,16 +26,24 @@ interface QueueViewProps {
   readonly initial: View;
   readonly contacts: readonly ContactPickerOption[];
   readonly connections: ConnectionsState;
+  /** La connexion à l'API LinkedIn (jalon 119), sans jeton. */
+  readonly api: ApiState;
 }
 
-export function QueueView({ initial, contacts, connections }: QueueViewProps) {
+export function QueueView({ initial, contacts, connections, api: initialApi }: QueueViewProps) {
   const [view, setView] = useState(initial);
+  const [api, setApi] = useState(initialApi);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [preparing, setPreparing] = useState(false);
 
   const reload = useCallback(async () => {
-    const fresh = await send<View>("/api/linkedin/queue", "GET");
+    const [fresh, account] = await Promise.all([
+      send<View>("/api/linkedin/queue", "GET"),
+      send<ApiState & { halt: { label: string } | null }>("/api/linkedin/oauth", "GET"),
+    ]);
     if (fresh.ok) setView(fresh.data);
+    // Une publication refusée peut avoir posé un arrêt : l'écran le suit.
+    if (account.ok) setApi({ ...account.data, haltLabel: account.data.halt?.label ?? "" });
   }, []);
 
   const onChanged = useCallback(
@@ -94,6 +103,19 @@ export function QueueView({ initial, contacts, connections }: QueueViewProps) {
         </p>
       )}
 
+      {api.connected && (api.expiry === "soon" || api.expiry === "expired" || api.haltLabel !== "") && (
+        <p data-queue-api-alert className="rounded-card border border-[#E8C37A] bg-gold-l p-3 text-[13px] text-gold-d">
+          {api.haltLabel !== ""
+            ? `Publication par l'API arrêtée : ${api.haltLabel}. `
+            : api.expiry === "expired"
+              ? "Le jeton LinkedIn a expiré. "
+              : `Le jeton LinkedIn expire dans ${api.daysLeft} jour${api.daysLeft === 1 ? "" : "s"}. `}
+          <Link href="/reglages#linkedin" className="font-medium underline">
+            Voir dans Réglages
+          </Link>
+        </p>
+      )}
+
       {feedback !== null && (
         <p
           role="status"
@@ -115,7 +137,7 @@ export function QueueView({ initial, contacts, connections }: QueueViewProps) {
             {view.cap !== null ? " « Préparer maintenant » rédige les brouillons du jour, dans la limite du plafond." : ""}
           </p>
         ) : (
-          view.open.map((line) => <QueueLineCard key={line.id} line={line} onChanged={onChanged} />)
+          view.open.map((line) => <QueueLineCard key={line.id} line={line} api={api} onChanged={onChanged} />)
         )}
       </section>
 

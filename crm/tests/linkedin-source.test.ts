@@ -113,7 +113,12 @@ describe("interrupteur coupé : aucun écran, routes en 404", () => {
     const callers = SOURCES.filter((file) => rel(file).startsWith("components/"))
       .filter((file) => readFileSync(file, "utf8").includes("/api/linkedin"))
       .map(rel)
-      .filter((file) => !file.startsWith("components/linkedin/") && file !== "components/settings/linkedin-panel.tsx");
+      .filter(
+        (file) =>
+          !file.startsWith("components/linkedin/") &&
+          file !== "components/settings/linkedin-panel.tsx" &&
+          file !== "components/settings/linkedin-account.tsx",
+      );
     expect(callers).toEqual([]);
     // Et ces composants ne se montent que derrière une propriété venue du serveur.
     expect(read("components/contacts/contact-drawer.tsx")).toMatch(/\{linkedin && \(\s*<ContactLinkedinBox/);
@@ -136,10 +141,10 @@ describe("le CRM ne lit aucune page LinkedIn et n'y écrit rien", () => {
     );
   });
 
-  it("le code serveur du copilote n'émet aucune requête HTTP", () => {
+  it("un seul module du copilote émet des requêtes HTTP : le client de l'API officielle", () => {
     expect(FEATURE.length).toBeGreaterThan(10);
     const guilty = FEATURE.filter((file) => /\bfetch\(|\baxios\b|node:https?|undici/.test(readFileSync(file, "utf8")));
-    expect(guilty.map(rel)).toEqual([]);
+    expect(guilty.map(rel)).toEqual(["lib/api/linkedin-http.ts"]);
   });
 
   it("nulle part un appel réseau ne vise linkedin.com", () => {
@@ -165,9 +170,51 @@ describe("le CRM ne lit aucune page LinkedIn et n'y écrit rien", () => {
     expect(gestures).toContain('const ready = line.draftState === "ready" && !dirty;');
   });
 
-  it("le code du copilote ne publie rien : ni post, ni commentaire par API", () => {
-    const guilty = FEATURE.filter((file) => /api\.linkedin\.com|socialActions|ugcPosts|w_member_social/.test(readFileSync(file, "utf8")));
-    expect(guilty.map(rel)).toEqual([]);
+  it("le client n'appelle que trois chemins, et jamais celui d'un post ni d'un message", () => {
+    const client = code(read("lib/api/linkedin-http.ts"));
+    const paths = [...client.matchAll(/`\$\{(?:oauthBase|apiBase)\(\)\}([^`]*)`/g)].map((match) => match[1]);
+    expect(paths).toEqual(["/oauth/v2/accessToken", "/v2/userinfo", "/rest/socialActions/${encodeURIComponent(input.postUrn)}/comments"]);
+    for (const file of FEATURE) {
+      const source = code(readFileSync(file, "utf8"));
+      expect(source, rel(file)).not.toMatch(
+        /ugcPosts|messaging|r_member_social|\/(?:rest|v2)\/(?:posts|shares|assets|messages|conversations|feed|connections|followers)\b/,
+      );
+    }
+    // Aucune autre partie du copilote ne connaît l'hôte de l'API.
+    const hosts = FEATURE.filter((file) => /api\.linkedin\.com|socialActions/.test(code(readFileSync(file, "utf8")))).map(rel);
+    expect(hosts).toEqual(["lib/api/linkedin-http.ts"]);
+  });
+
+  it("seule la publication d'un commentaire appelle l'API, et elle réclame la ligne avant l'appel", () => {
+    const callers = FEATURE.filter((file) => /\bpostComment\(/.test(code(readFileSync(file, "utf8")))).map(rel);
+    expect(callers.sort()).toEqual(["lib/api/linkedin-http.ts", "lib/api/linkedin-publish.ts"]);
+    const publish = code(read("lib/api/linkedin-publish.ts"));
+    expect(publish).toContain('if (row.kind !== "comment")');
+    const claim = publish.indexOf('data: { state: "posting"');
+    expect(claim).toBeGreaterThan(-1);
+    expect(publish.slice(publish.lastIndexOf("updateMany", claim), claim)).toContain('state: "open"');
+    expect(claim).toBeLessThan(publish.indexOf("postComment("));
+    // Une ligne incertaine n'est jamais réclamée de nouveau : aucun chemin ne la renvoie.
+    expect(publish).not.toMatch(/state: \{ in: \[[^\]]*"uncertain"/);
+  });
+
+  it("une erreur d'autorisation ou de limite arrête tout, et l'arrêt bloque l'appel suivant", () => {
+    const domain = code(read("lib/domain/linkedin-oauth.ts"));
+    for (const [status, reason] of [["401", "unauthorized"], ["403", "forbidden"], ["429", "rate_limited"]]) {
+      expect(domain).toMatch(new RegExp(`status === ${status}\\)[\\s\\S]{0,80}halt: "${reason}"`));
+    }
+    expect(code(read("lib/api/linkedin-account.ts"))).toMatch(/else if \(halt !== null\) blocked =/);
+  });
+
+  it("le jeton ne s'ouvre qu'à un endroit, et aucune lecture d'état ne le sélectionne", () => {
+    const openers = SOURCES.filter((file) => /\bopenToken\(/.test(code(readFileSync(file, "utf8")))).map(rel);
+    expect(openers.sort()).toEqual(["lib/api/linkedin-account.ts", "lib/api/linkedin-secret.ts"]);
+    const sealed = SOURCES.filter((file) => /tokenSealed/.test(code(readFileSync(file, "utf8")))).map(rel);
+    expect(sealed).toEqual(["lib/api/linkedin-account.ts"]);
+    const account = code(read("lib/api/linkedin-account.ts"));
+    expect(bodyOf(account, "readAccountStatus")).not.toContain("tokenSealed");
+    // Les routes n'empruntent jamais le jeton.
+    expect(ROUTES.filter((file) => /credentialsForCall|openToken/.test(readFileSync(file, "utf8"))).map(rel)).toEqual([]);
   });
 });
 
@@ -264,10 +311,15 @@ describe("un geste, un fait, un écrivain", () => {
 
   it("« Publié » écrit un commentaire, jamais un message ni une interaction", () => {
     const body = bodyOf(queue, "markPublished");
-    expect(body).toContain('type: "comment_posted"');
-    expect(body).not.toContain("message_sent");
-    expect(body).not.toContain("activity.create");
-    expect(body).not.toContain("logActivity(");
+    expect(body).toContain("await writeCommentPosted(tx, row, now);");
+    const writer = bodyOf(queue, "writeCommentPosted");
+    expect(writer).toContain('type: "comment_posted"');
+    expect(writer).toContain("externalId: `linkedin-comment:${row.id}`");
+    for (const source of [body, writer, code(read("lib/api/linkedin-publish.ts"))]) {
+      expect(source).not.toContain("message_sent");
+      expect(source).not.toContain("activity.create");
+      expect(source).not.toContain("logActivity(");
+    }
   });
 
   it("`comment_posted` n'a qu'un écrivain", () => {
@@ -354,7 +406,7 @@ describe("ne stocker que le nécessaire, avec suppression possible", () => {
 
   it("les quatre tables sont déclarées hors sauvegarde, avec leur conséquence", () => {
     const declared = NOT_BACKED_UP.map((table) => table.model);
-    for (const model of ["LinkedinConfig", "LinkedinConnection", "LinkedinPref", "LinkedinQueueItem"]) {
+    for (const model of ["LinkedinAccount", "LinkedinConfig", "LinkedinConnection", "LinkedinPref", "LinkedinQueueItem"]) {
       expect(declared, model).toContain(model);
     }
   });

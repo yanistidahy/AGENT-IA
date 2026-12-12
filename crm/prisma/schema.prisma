@@ -2204,7 +2204,9 @@ model LinkedinQueueItem {
   draftState String @default("pending")
   issues     String @default("")
 
-  /// `open` | `sent` | `skipped` | `published`
+  /// `open` | `sent` | `skipped` | `published`, et pour l'API (jalon 119)
+  /// `posting` (réclamée avant l'appel) et `uncertain` (l'appel n'a pas dit
+  /// s'il avait publié : jamais retenté).
   state String @default("open")
 
   /// Appels au modèle faits pour cette ligne, « Régénérer » compris.
@@ -2223,6 +2225,13 @@ model LinkedinQueueItem {
   repliedAt     DateTime?
   replyCategory String    @default("")
 
+  /// Commentaire publié par l'API (jalon 119) : `""` (à la main) ou `api`,
+  /// l'URN rendu par LinkedIn, et la dernière réponse de l'API dite telle
+  /// quelle à l'écran — refus nommé ou résultat incertain.
+  postedVia  String @default("")
+  commentUrn String @default("")
+  apiDetail  String @default("")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2231,4 +2240,37 @@ model LinkedinQueueItem {
   @@index([contactId])
   @@index([state])
   @@map("linkedin_queue_items")
+}
+
+/// **Le compte LinkedIn connecté par OAuth** (jalon 119), une ligne unique.
+///
+/// Le jeton ne s'écrit jamais en clair : `tokenSealed` est un AES-256-GCM dont
+/// la clé dérive de `LINKEDIN_CLIENT_SECRET` (`lib/api/linkedin-secret.ts`).
+/// Une fuite de la base ou d'une sauvegarde ne donne donc pas le jeton, et la
+/// table n'est de toute façon **pas** dans la sauvegarde. Aucune route ne le
+/// rend, et un seul module le déchiffre, au moment d'appeler l'API.
+///
+/// `halt*` : la dernière erreur d'autorisation ou de limite. Posée, **plus rien
+/// ne part** tant que l'utilisateur ne l'a pas levée ou ne s'est pas reconnecté.
+model LinkedinAccount {
+  id String @id @default("singleton")
+
+  /// L'identifiant OpenID du membre (`sub`), qui fait l'auteur `urn:li:person:<sub>`.
+  memberSub  String
+  memberName String @default("")
+  /// Les droits accordés par LinkedIn, tels qu'il les rend.
+  scope      String @default("")
+
+  tokenSealed String
+  expiresAt   DateTime
+  connectedAt DateTime @default(now())
+
+  /// `unauthorized` | `forbidden` | `rate_limited`, vide sinon.
+  haltReason String    @default("")
+  haltDetail String    @default("")
+  haltedAt   DateTime?
+
+  updatedAt DateTime @updatedAt
+
+  @@map("linkedin_accounts")
 }
