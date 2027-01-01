@@ -23,7 +23,7 @@ export const PRICING_READ_AT = "2026-08-18";
  * ni l'autre. Le compteur du jalon 36 les sépare donc à la source, et
  * l'estimation de « Écrire les mails » les additionne en connaissance de cause.
  */
-export const PURPOSES = ["draft", "research", "revision", "chat", "shift"] as const;
+export const PURPOSES = ["draft", "research", "revision", "chat", "shift", "triage"] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 /**
@@ -41,6 +41,7 @@ export const PURPOSE_LABELS: Record<Purpose, string> = {
   revision: "Reprise de brouillon",
   chat: "Conversation",
   shift: "Vacation",
+  triage: "Tri des réponses",
 };
 
 export interface ModelSpec {
@@ -198,6 +199,9 @@ export const DEFAULT_MODELS: Record<Purpose, string> = {
   revision: "claude-sonnet-5",
   chat: "claude-sonnet-5",
   shift: "claude-opus-5",
+  // Classer une réponse dans une liste fermée n'appelle ni réflexion ni prose :
+  // le modèle le moins cher suffit, et c'est l'usage qui tourne le plus souvent.
+  triage: "claude-haiku-4-5",
 };
 
 export interface TokenUsage {
@@ -273,6 +277,8 @@ export const EXPECTED_MICROS: Record<Purpose, number> = {
   revision: 15_000,
   chat: 40_000,
   shift: 60_000,
+  // Une réponse bornée à 2 000 caractères et une catégorie en retour.
+  triage: 3_000,
 };
 
 /** Au-delà de ce multiple de l'attendu, l'appel est consigné comme anomalie. */

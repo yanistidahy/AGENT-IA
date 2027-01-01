@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { AGENT_INFO } from "@/lib/domain/acquisition";
-import { BUTTON, PRIMARY, QUIET, send, type Feedback, type ItemRecord } from "./shared";
+import { ProposalRow } from "./proposal-row";
+import { send, type Feedback, type ItemRecord } from "./shared";
 
 /**
  * **Ce que les agents proposent, à valider ou écarter.**
  *
  * Valider une inscription passe par la même porte que /campagnes ; valider un
- * appel crée la tâche dans l'onglet « Appels » de /taches. Écarter est définitif
- * pour cette campagne : la personne n'y sera plus reproposée.
+ * appel crée la tâche dans l'onglet « Appels » de /taches ; valider un tri pose
+ * la catégorie de la réponse. Écarter est définitif : la même proposition ne
+ * revient pas.
  */
 const STATUS_LABELS: Record<ItemRecord["status"], string> = {
   proposed: "À valider",
@@ -28,10 +29,13 @@ interface ProposalsProps {
 export function Proposals({ pending, recent, onChanged }: ProposalsProps) {
   const [busy, setBusy] = useState<string | null>(null);
 
-  const decide = async (item: ItemRecord, action: "accept" | "dismiss") => {
+  const decide = async (item: ItemRecord, action: "accept" | "dismiss", category?: string) => {
     if (busy !== null) return;
     setBusy(item.id);
-    const result = await send<{ status: string; detail: string }>(`/api/acquisition/items/${item.id}`, "POST", { action });
+    const result = await send<{ status: string; detail: string }>(`/api/acquisition/items/${item.id}`, "POST", {
+      action,
+      ...(category !== undefined ? { category } : {}),
+    });
     setBusy(null);
     onChanged(
       result.ok
@@ -52,46 +56,7 @@ export function Proposals({ pending, recent, onChanged }: ProposalsProps) {
       ) : (
         <ul className="space-y-2">
           {pending.map((item) => (
-            <li
-              key={item.id}
-              data-proposal={item.agentSlug}
-              className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3"
-            >
-              <div className="min-w-0 flex-1">
-                <Link href={`/contacts/${item.contactId}`} className="text-[14px] font-semibold hover:underline">
-                  {item.contactName}
-                </Link>
-                {item.companyName !== "" && <span className="text-[13px] text-muted"> · {item.companyName}</span>}
-                <p className="text-[12px] text-muted">
-                  {AGENT_INFO[item.agentSlug].title} — {item.reason}
-                </p>
-                {item.agentSlug === "calls" && item.phone !== "" && (
-                  <a href={`tel:${item.phone}`} className="text-[13px] font-medium text-brand-d underline">
-                    {item.phone}
-                  </a>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  data-proposal-accept
-                  disabled={busy !== null}
-                  onClick={() => void decide(item, "accept")}
-                  className={`${BUTTON} ${PRIMARY}`}
-                >
-                  {item.agentSlug === "calls" ? "Ajouter aux appels" : "Inscrire"}
-                </button>
-                <button
-                  type="button"
-                  data-proposal-dismiss
-                  disabled={busy !== null}
-                  onClick={() => void decide(item, "dismiss")}
-                  className={`${BUTTON} ${QUIET}`}
-                >
-                  Écarter
-                </button>
-              </div>
-            </li>
+            <ProposalRow key={item.id} item={item} disabled={busy !== null} onDecide={(i, a, c) => void decide(i, a, c)} />
           ))}
         </ul>
       )}

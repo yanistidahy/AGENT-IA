@@ -15,7 +15,7 @@
  * - **trois échecs de suite éteignent l'agent** en disant pourquoi.
  */
 
-export const AGENT_SLUGS = ["enroll", "calls", "report"] as const;
+export const AGENT_SLUGS = ["enroll", "replies", "calls", "report"] as const;
 export type AgentSlug = (typeof AGENT_SLUGS)[number];
 
 export const AGENT_MODES = ["propose", "auto"] as const;
@@ -49,6 +49,13 @@ export const AGENT_INFO: Record<AgentSlug, AgentInfo> = {
     proposes: true,
     capped: true,
   },
+  replies: {
+    slug: "replies",
+    title: "Tri des réponses",
+    does: "Chaque matin de semaine, lit dans la boîte les réponses email pas encore classées et propose une catégorie, avec la phrase qui la justifie. Un appel au modèle par réponse, compté dans Réglages → Coûts.",
+    proposes: true,
+    capped: true,
+  },
   calls: {
     slug: "calls",
     title: "Liste d'appels",
@@ -69,7 +76,6 @@ export const AGENT_INFO: Record<AgentSlug, AgentInfo> = {
 export const PENDING_AGENTS: readonly { readonly title: string; readonly waits: string }[] = [
   { title: "Sourcing", waits: "le choix d'un fournisseur de fiches (et son coût)" },
   { title: "Enrichissement", waits: "un plafond mensuel d'API relevé" },
-  { title: "Tri des réponses", waits: "l'accord pour lire le corps des réponses" },
 ];
 
 /** Après ce nombre d'échecs de suite, l'agent s'éteint. */

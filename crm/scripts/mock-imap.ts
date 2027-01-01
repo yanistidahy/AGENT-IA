@@ -45,6 +45,12 @@ mkdirSync(OUT, { recursive: true });
 
 interface InboxMessage {
   readonly headers: string;
+  /**
+   * Le corps du message, facultatif (jalon 121). Servi **seulement** à un
+   * `BODY.PEEK[]` sur un UID trouvé par `SEARCH HEADER MESSAGE-ID` — c'est la
+   * lecture du tri des réponses ; le relevé, lui, reste aux en-têtes.
+   */
+  readonly body?: string;
 }
 
 /**
@@ -242,6 +248,30 @@ createServer(
           // pas modifiable, sinon la lecture seule ne serait pas éprouvée.
           console.log(`${verb} ${box} — ${inbox.length} message(s), ${verb === "EXAMINE" ? "lecture seule" : "LECTURE-ÉCRITURE"}`);
           send(`${tag} OK [${verb === "EXAMINE" ? "READ-ONLY" : "READ-WRITE"}] ${verb} terminé`);
+        } else if (verb === "UID" && (rest[0] ?? "").toUpperCase() === "SEARCH" && /HEADER\s+MESSAGE-ID/i.test(line)) {
+          // Recherche d'un message précis (tri des réponses) : sous-chaîne de
+          // l'en-tête, comme le fait un vrai serveur.
+          const wantedId = (/HEADER\s+MESSAGE-ID\s+"?([^"\s]+)"?/i.exec(line)?.[1] ?? "").toLowerCase();
+          const hits = inbox.flatMap((message, index) => {
+            const header = /^message-id:\s*(.+)$/im.exec(message.headers)?.[1] ?? "";
+            return wantedId !== "" && header.toLowerCase().includes(wantedId) ? [index + 1] : [];
+          });
+          console.log(`UID SEARCH HEADER MESSAGE-ID — ${hits.length} trouvé(s)`);
+          send(`* SEARCH ${hits.join(" ")}`.trimEnd());
+          send(`${tag} OK UID SEARCH terminé`);
+        } else if (verb === "UID" && (rest[0] ?? "").toUpperCase() === "FETCH" && /BODY\.PEEK\[\]/i.test(line)) {
+          // Lecture d'un corps : PEEK obligatoire (vérifié par le motif), un UID.
+          const uid = Number(rest[1] ?? "0");
+          const message = inbox[uid - 1];
+          console.log(`UID FETCH ${uid} — corps lu en PEEK`);
+          if (message !== undefined) {
+            const source = `${message.headers.replace(/\r?\n$/, "")}\r\n\r\n${message.body ?? ""}`;
+            const size = Buffer.byteLength(source, "utf8");
+            send(`* ${uid} FETCH (UID ${uid} BODY[] {${size}}`);
+            socket.write(source);
+            send(")");
+          }
+          send(`${tag} OK UID FETCH terminé`);
         } else if (verb === "UID" && (rest[0] ?? "").toUpperCase() === "SEARCH") {
           // Tous les UID : le `SINCE` du vrai serveur filtre par jour, et le
           // substitut n'a pas à être plus fin — le produit doit de toute façon
@@ -254,7 +284,7 @@ createServer(
             // Le produit ne demande **que** des en-têtes : un FETCH qui
             // réclamerait autre chose est un défaut à faire échouer bruyamment,
             // pas à servir.
-            send(`${tag} NO Ce serveur ne sert que BODY.PEEK[HEADER.FIELDS (…)]`);
+            send(`${tag} NO Ce serveur ne sert que BODY.PEEK[HEADER.FIELDS (…)] et BODY.PEEK[]`);
             continue;
           }
           const wanted = (fields[1] ?? "").split(/\s+/).filter((field) => field !== "");

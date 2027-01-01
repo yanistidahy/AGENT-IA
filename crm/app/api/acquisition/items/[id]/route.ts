@@ -7,7 +7,13 @@ import { readJson } from "@/lib/api/request";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-const actionSchema = z.object({ action: z.enum(["accept", "dismiss"]) }).strict();
+const actionSchema = z
+  .object({
+    action: z.enum(["accept", "dismiss"]),
+    /** Tri des réponses : la catégorie choisie, si elle diffère de la proposition. */
+    category: z.string().max(40).optional(),
+  })
+  .strict();
 
 /** « Valider » ou « Écarter » une proposition d'un agent. */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
@@ -21,7 +27,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!parsed.success) return invalidPayload(parsed.error);
 
   try {
-    const outcome = await decideItem(id, parsed.data.action);
+    const outcome = await decideItem(id, parsed.data.action, parsed.data.category);
     if (outcome.ok) return jsonOk(outcome);
     return outcome.status === 404 ? notFound(outcome.message) : conflict(outcome.message);
   } catch (error) {

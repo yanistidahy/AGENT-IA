@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_TOKENS_BY_PURPOSE, requestFor, shiftRequest } from "../runtime/request";
 import { MIN_OUTPUT_TOKENS } from "@/lib/domain/model-budget";
-import { DEFAULT_MODELS, MODELS, PURPOSES } from "@/lib/domain/model-pricing";
+import { DEFAULT_MODELS, MODELS, PURPOSES, findModel } from "@/lib/domain/model-pricing";
 
 /**
  * Régression : les chemins d'appel ne doivent pas diverger.
@@ -29,7 +29,14 @@ describe("socle commun des requêtes", () => {
     // Sur Opus 5 et Sonnet 5, le défaut de l'API est `high` : ne rien poser,
     // c'est payer un raisonnement approfondi que personne n'a demandé.
     for (const purpose of PURPOSES) {
-      const request = requestFor(purpose, DEFAULT_MODELS[purpose]);
+      const model = DEFAULT_MODELS[purpose];
+      const request = requestFor(purpose, model);
+      // Haiku 4.5 (tri des réponses, jalon 121) n'a aucun réglage d'effort :
+      // rien à hériter, et le champ lui vaudrait un 400.
+      if (findModel(model)?.effort === false) {
+        expect(request.output_config, `${purpose} : ${model} refuse effort`).toBeUndefined();
+        continue;
+      }
       expect(request.output_config?.effort, `${purpose} hérite de l'effort`).toBeDefined();
     }
   });

@@ -4,6 +4,7 @@ import { contactTitle } from "../../domain/contact-identity";
 import { isAgentSlug, type AgentSlug, type ItemStatus } from "../../domain/acquisition";
 import { executeCallItem } from "./calls";
 import { executeEnrollItem } from "./enroll";
+import { executeReplyItem } from "./replies";
 
 export interface ItemRecord {
   readonly id: string;
@@ -68,7 +69,11 @@ export type DecideOutcome =
  * personne ne revient pas dans cette campagne — l'unicité de la proposition le
  * garantit.
  */
-export async function decideItem(id: string, action: "accept" | "dismiss"): Promise<DecideOutcome> {
+export async function decideItem(
+  id: string,
+  action: "accept" | "dismiss",
+  category?: string,
+): Promise<DecideOutcome> {
   const item = await prisma.acquisitionItem.findUnique({ where: { id }, select: { agentSlug: true, status: true } });
   if (item === null) return { ok: false, status: 404, message: "Proposition introuvable." };
   if (item.status !== "proposed") return { ok: false, status: 409, message: "Cette proposition est déjà traitée." };
@@ -90,7 +95,12 @@ export async function decideItem(id: string, action: "accept" | "dismiss"): Prom
   if (claimed.count === 0) return { ok: false, status: 409, message: "Cette proposition est déjà en cours." };
 
   try {
-    const result = item.agentSlug === "calls" ? await executeCallItem(id) : await executeEnrollItem(id);
+    const result =
+      item.agentSlug === "calls"
+        ? await executeCallItem(id)
+        : item.agentSlug === "replies"
+          ? await executeReplyItem(id, category)
+          : await executeEnrollItem(id);
     return { ok: true, status: result.status, detail: result.detail };
   } catch (error) {
     // Une panne ne doit pas laisser la proposition réservée pour toujours.
