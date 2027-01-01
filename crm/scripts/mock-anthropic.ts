@@ -309,6 +309,45 @@ function linkedinAnswer(brief: string): string | null {
   });
 }
 
+/**
+ * **Tri des réponses** (jalon 121), reconnu à son marqueur.
+ *
+ * Sans `MOCK_TRIAGE`, une catégorie déduite de mots simples de la réponse et la
+ * première phrase qui les porte, recopiée telle quelle : c'est ce qui prouve
+ * que le texte de la réponse atteint le modèle. Avec `MOCK_TRIAGE` pointant un
+ * fichier, son contenu est rendu tel quel, relu à chaque requête : catégorie
+ * hors liste, extrait inventé, texte sans JSON — ce que le serveur doit refuser.
+ */
+const TRIAGE_FILE = process.env.MOCK_TRIAGE ?? "";
+
+function triageAnswer(brief: string): string | null {
+  if (!brief.includes("Canal : tri d'une réponse à un email de prospection")) return null;
+  if (TRIAGE_FILE !== "") {
+    try {
+      const forced = readFileSync(TRIAGE_FILE, "utf8");
+      if (forced.trim() !== "") return forced;
+    } catch {
+      // Fichier absent : on retombe sur le tri déduit.
+    }
+  }
+  const text = /<<<\n([\s\S]*?)\n>>>/.exec(brief)?.[1] ?? "";
+  const sentences = text.split(/(?<=[.!?])\s+|\n+/).map((part) => part.trim()).filter((part) => part !== "");
+  const rules: Array<[RegExp, string]> = [
+    [/désinscri|ne plus (me )?contacter|retirez/i, "unsubscribe"],
+    [/absent|congé/i, "out_of_office"],
+    [/pas intéress/i, "not_interested"],
+    [/déjà (un|une|équip)/i, "already_equipped"],
+    [/plus tard|en (janvier|février|mars|avril|mai|juin|septembre)|revenez/i, "not_now"],
+    [/pas la bonne personne|voir avec|mon collègue/i, "wrong_person"],
+    [/intéress|appel|rendez-vous|tarif/i, "interested"],
+  ];
+  for (const [pattern, category] of rules) {
+    const quote = sentences.find((sentence) => pattern.test(sentence));
+    if (quote !== undefined) return JSON.stringify({ category, quote });
+  }
+  return JSON.stringify({ category: "unclear", quote: "" });
+}
+
 /** Réponse rejouée : cite des identifiants du briefing, plus un inventé. */
 function draftAnswer(brief: string): string {
   /**
@@ -504,7 +543,7 @@ createServer((req, res) => {
           .join("\n");
       })
       .join("\n");
-    const text = linkedinAnswer(brief) ?? draftAnswer(brief);
+    const text = triageAnswer(brief) ?? linkedinAnswer(brief) ?? draftAnswer(brief);
 
     // Le chemin de conversation appelle `messages.stream()` : sans SSE, le SDK
     // échoue sur « request ended without sending any chunks ». La version

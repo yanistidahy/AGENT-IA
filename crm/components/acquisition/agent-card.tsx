@@ -157,6 +157,14 @@ export function AgentCard({ agent, campaigns, runs, onChanged }: AgentCardProps)
         </p>
       )}
 
+      {agent.slug === "replies" && (
+        <p data-agent-privacy className="text-[13px] text-muted">
+          Lit le corps des réponses en lecture seule (rien n&apos;est marqué lu) et n&apos;envoie au modèle que le texte
+          de la réponse, sans notre message cité. Seule la phrase qui justifie la catégorie est gardée, et effacée à la
+          décision. Estimation : environ 0,001 $ par réponse (Haiku 4.5), dans le plafond mensuel de Réglages → Coûts.
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <p data-agent-ready className="min-w-0 flex-1 text-[13px] text-muted">
           {notReady === null ? "Prêt : passe chaque matin de semaine avec le cron du CRM." : `Ne tourne pas : ${notReady}`}

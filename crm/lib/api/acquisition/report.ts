@@ -58,11 +58,11 @@ export async function runReport(day: string, now: Date): Promise<AgentWork> {
   });
 
   const runs = await prisma.acquisitionRun.findMany({
-    where: { day: { gte: span.from, lte: span.to }, agentSlug: { in: ["enroll", "calls"] } },
+    where: { day: { gte: span.from, lte: span.to }, agentSlug: { in: ["enroll", "replies", "calls"] } },
     orderBy: { startedAt: "asc" },
     select: { agentSlug: true, outcome: true, produced: true, detail: true },
   });
-  const activity: AgentActivity[] = (["enroll", "calls"] as const).map((slug) => ({
+  const activity: AgentActivity[] = (["enroll", "replies", "calls"] as const).map((slug) => ({
     title: AGENT_INFO[slug].title,
     line: activityLine(runs.filter((run) => run.agentSlug === slug)),
   }));

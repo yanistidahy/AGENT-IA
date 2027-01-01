@@ -213,11 +213,12 @@ describe.skipIf(skip)("jalon 120 — la machine d'acquisition", () => {
     await page().goto(`${BASE_URL}/`);
     await page().locator('a[href="/acquisition"]').first().click();
     await page().waitForURL(/\/acquisition$/);
-    for (const slug of ["enroll", "calls", "report"]) {
+    for (const slug of ["enroll", "replies", "calls", "report"]) {
       expect(await (await card(slug)).locator("[data-agent-toggle]").textContent()).toBe("Éteint");
     }
     expect(await page().locator("[data-proposals-empty]").count()).toBe(1);
-    expect(await page().locator("[data-agents-pending] li").count()).toBe(3);
+    // Sourcing et enrichissement : le tri des réponses est construit au jalon 121.
+    expect(await page().locator("[data-agents-pending] li").count()).toBe(2);
     expect(await prisma.acquisitionRun.count()).toBe(0);
   });
 
@@ -294,11 +295,17 @@ describe.skipIf(skip)("jalon 120 — la machine d'acquisition", () => {
       const body = (await response.json()) as { acquisition: { slug: string; outcome: string }[] | null };
       return body.acquisition ?? [];
     };
-    const first = await call();
+    // Le tri des réponses (jalon 121) passe aussi, mais il reste éteint dans
+    // cette recette : il répond « pas prêt » sans rien lire.
+    const lit = (runs: { slug: string; outcome: string }[]) => runs.filter((run) => run.slug !== "replies");
+    const all = await call();
+    expect(all.map((run) => run.slug)).toEqual(["report", "enroll", "replies", "calls"]);
+    expect(all.find((run) => run.slug === "replies")?.outcome).toBe("not_ready");
+    const first = lit(all);
     const weekend = first.every((run) => run.outcome === "not_ready");
     if (!weekend) {
       for (const run of first) expect(["ok", "empty"]).toContain(run.outcome);
-      const second = await call();
+      const second = lit(await call());
       for (const run of second) expect(run.outcome).toBe("already");
     }
     expect(await prisma.emailSend.count({ where: { contact: { lastName: TAG } } })).toBe(0);

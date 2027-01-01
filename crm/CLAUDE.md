@@ -389,7 +389,8 @@ déployé, cliquable sur l'URL de production, et validé avant d'ouvrir le suiva
 | 43 | **Le relevé s'explique, les ouvertures se trient** — détail message par message, pixel retiré de la copie « Envoyés », chargements enregistrés et classés | **livré, à valider** |
 | 44 | **L'identifiant stocké n'était pas celui qui partait** — nodemailer en fabriquait un en envoi `raw` ; rattrapage depuis « Envoyés », envois orphelins re-rattachés | **livré, à valider** |
 | 45 | **Une réponse rapprochée qui ne produit rien se voit et se répare** — compteur et bandeau dédiés, relevé auto-réparant, doublons nommés | **livré, à valider** |
-| 120 | **Machine d'acquisition, le socle et trois agents sans coût d'API** : inscription en campagne, liste d'appels, rapport quotidien, derrière `ACQUISITION_ENABLED`. **Aucun nouveau planificateur** : les agents passent dans le cron du matin existant, dans leur propre `try`, l'inscription **avant** la composition des départs. Chaque agent est **éteint par défaut et ne fait rien sans un plafond quotidien saisi par l'utilisateur** ; mode « Proposer » par défaut (l'utilisateur valide), « Agir » au choix ; trois échecs de suite l'éteignent en nommant la cause ; un passage planifié par jour, réservé en base. L'inscription relit la sélection **enregistrée** de la campagne par `resolveSelectionIds` et inscrit **par `enrollSelection`, la seule porte** ; les appels viennent de `readHotProspects`, la seule définition des prospects chauds, et deviennent des tâches « appel » de /taches ; le rapport demande ses chiffres à `pilotageView().metric()` — vérifié égal au Pilotage sur un jour réel de la base (5 messages). Aucun mail, aucun appel au modèle. Sourcing, enrichissement et tri des réponses **ne sont pas construits** : ils attendent trois décisions | **livré, à valider** |
+| 121 | **Tri des réponses, le premier agent qui coûte** : l'utilisateur a choisi cet agent, ce qui valait l'accord attendu au jalon 120 pour **lire le corps des réponses**. C'est désormais la seule lecture de corps du CRM : le relevé du jalon 41 reste aux en-têtes, et une garde statique le vérifie. L'agent prend les réponses email **relevées par la boîte** et jamais classées (ni celles classées à la main, ni celles venues de lemlist ou de LinkedIn), cherche chacune par son `Message-ID` dans `INBOX` **en lecture seule** (`EXAMINE`, `BODY.PEEK`, 64 Ko au plus, rien journalisé), en tire le texte du prospect **sans notre message cité**, et demande au modèle **une catégorie prise dans la liste du jalon 111** et la phrase qui la justifie. Cette phrase n'est gardée que si elle est **mot pour mot** dans la réponse, et elle est effacée à la décision : rien d'autre du corps n'est stocké. Une catégorie hors liste, un « incertain », un message introuvable deviennent « à classer à la main » ; **une réponse passée au tri ne repart jamais au modèle**. Valider pose la catégorie par `setReplyCategory`, la seule écriture, et ne remplace jamais un classement fait à la main entre-temps ; la catégorie proposée se corrige avant de valider. Coût : un appel par réponse, sur Haiku 4.5, compté à part (« Tri des réponses ») dans Réglages → Coûts ; le plafond mensuel est vérifié **avant d'ouvrir la boîte**. Même socle que les autres agents : éteint, rien sans plafond quotidien saisi, « Proposer » par défaut. Vérifié sur une vraie base et un IMAP de recette, à 1440 et 390 px. **Non vérifié : aucun vrai appel au modèle, aucune vraie boîte** | **livré, à valider** |
+| 120 | **Machine d'acquisition, le socle et trois agents sans coût d'API** : inscription en campagne, liste d'appels, rapport quotidien, derrière `ACQUISITION_ENABLED`. **Aucun nouveau planificateur** : les agents passent dans le cron du matin existant, dans leur propre `try`, l'inscription **avant** la composition des départs. Chaque agent est **éteint par défaut et ne fait rien sans un plafond quotidien saisi par l'utilisateur** ; mode « Proposer » par défaut (l'utilisateur valide), « Agir » au choix ; trois échecs de suite l'éteignent en nommant la cause ; un passage planifié par jour, réservé en base. L'inscription relit la sélection **enregistrée** de la campagne par `resolveSelectionIds` et inscrit **par `enrollSelection`, la seule porte** ; les appels viennent de `readHotProspects`, la seule définition des prospects chauds, et deviennent des tâches « appel » de /taches ; le rapport demande ses chiffres à `pilotageView().metric()` — vérifié égal au Pilotage sur un jour réel de la base (5 messages). Aucun mail, aucun appel au modèle. Sourcing, enrichissement et tri des réponses **ne sont pas construits** : ils attendent trois décisions (le tri est construit au jalon 121) | **livré, à valider** |
 | 119 | **Connexion LinkedIn officielle, et un commentaire publié par l'API, au clic** : l'OAuth de LinkedIn (`openid profile w_member_social`, rien d'autre) branché dans `/reglages`, avec l'adresse de retour à déclarer affichée telle quelle ; le jeton est **scellé** (AES-256-GCM) avant d'entrer en base, ne sort jamais par une route ni par la page, n'entre pas dans la sauvegarde, et l'écran annonce son échéance (60 jours, pas de renouvellement en libre-service). Sur une ligne de commentaire **prête**, « Publier par l'API LinkedIn » fait **un** appel, après confirmation : la ligne est réclamée avant l'appel, un 201 écrit **un** `comment_posted` par le même écrivain que « Publié », un 401/403/429 **arrête tout** et nomme la cause jusqu'à ce que l'utilisateur lève l'arrêt, et une réponse illisible rend la ligne **incertaine, jamais retentée**. Aucun mode automatique, aucun DM, aucun post : il n'existe pas d'API de messagerie pour un membre ordinaire. **Ce jalon est le test du point (1)** — qu'un jeton libre-service puisse commenter le post d'un autre membre — et ce test ne peut se faire **que** sur le vrai LinkedIn : ici, tout est vérifié contre un substitut. Trouvé au passage par la recette lancée avant midi : l'âge d'une relation se comptait en tranches de 24 h depuis midi UTC, donc « il y a 2 jours » le matin pour une relation de trois jours ; il se compte désormais en **jours calendaires de Paris** | **livré, à valider** |
 | 118 | **La file LinkedIn, et la fin de lemlist** (lot A du copilote LinkedIn) : lemlist est résilié, plus aucun outil n'envoie d'invitation ni de DM, et **le CRM n'en envoie pas non plus** — ni automatisation de navigateur, ni cookie de session, ni extension, ni lecture d'une page linkedin.com ; il ne publie jamais un post. Il **prépare**, et l'utilisateur envoie de sa main. Tout est additif, derrière `LINKEDIN_COPILOT_ENABLED` : absent, aucun écran, neuf routes en 404, et le réglage de fin de lemlist lui-même reste sans effet. **Fin de lemlist** : un réglage réversible, faux par défaut ; coché, le relevé, le bouton et le test de connexion sortent **avant** le premier appel (mesuré sur le substitut : zéro requête reçue sur trois passages, après un témoin qui en reçoit), l'alerte lemlist se tait, et le refus du jalon 111 — « déjà travaillé par la campagne lemlist » — est levé, lui seul ; l'historique importé reste compté à l'identique, chiffre pour chiffre. **Import des relations** : le CSV officiel « Connections », lignes de notes comprises ; reconnu par URL puis par adresse, créé et marqué « relation LinkedIn » sinon, **listé et jamais fusionné** quand deux fiches répondent ; un second import ne crée rien, et la copie de l'export ne garde pas l'adresse email. **La file du jour** : un plafond quotidien **vide par défaut**, que seul l'utilisateur fixe — vide, zéro brouillon et zéro appel au modèle, la préparation sortant avant même de lire les candidats ; à trois, exactement trois brouillons, la garantie étant une contrainte `(jour, rang)` en base et non une vérification, donc tenue au rechargement et au rejeu du travail. Ordre du brief : nouvelles relations pas encore remerciées, partenaires, prospects en relation jamais contactés. **Quatre gestes** : « Copier et ouvrir » est un **lien** (jamais `window.open`, qu'un téléphone bloque comme une publicité) et n'existe que pour un brouillon prêt et non retouché ; « Envoyé » écrit **un** événement au journal du jalon 109, réclamé dans une transaction, donc un double clic n'écrit pas deux fois ; « Passer » ; « Régénérer », un appel de plus, dit à l'écran. « A répondu » consigne la réponse avec sa catégorie et arrête les séquences email **par la fonction du jalon 41 et le prédicat du jalon 106** : aucune seconde règle. **Commentaire à coller** : lien et texte du post collés par l'utilisateur ; sans texte, refus nommé avant tout appel ; « Publié » écrit un `comment_posted`, qui n'entre pas dans « messages envoyés ». **La voix est imposée par le serveur**, dans des fonctions pures : le tiret long et la formule de fin se **corrigent** (ils ne changent pas le sens), tout le reste — lien, terme interdit, « Aura Flow » ou produit dans un premier message, remerciement manquant, registre, longueur, client cité, contexte manquant — est un **refus nommé**, et un brouillon refusé n'est jamais présenté comme prêt ni copiable ; une retouche à la main repasse par le même juge, sans appel au modèle. Vérifié au clic à 1440 et 390 px sur un jeu de recette, chaque cas de voix **injecté** dans la réponse du substitut. **Défaut de méthode trouvé par la recette** : Chromium ouvrait une pré-connexion vers linkedin.com à chaque appui sur le lien, avant toute requête ; le navigateur de recette n'a désormais plus aucune sortie réseau. Le lot B (commentaires publiés par l'API) n'a **aucune ligne de code** : la documentation officielle ne permet pas d'affirmer qu'un jeton libre-service peut commenter le post d'un autre membre | **livré, à valider** |
 | 117 | **Supprimer une affaire qui a vécu, et un déploiement qui n'était jamais parti** : la capture envoyée montrait **l'ancien menu de contacts**, deux semaines après la fusion du jalon 116 — le code était bon, **le déploiement Railway avait échoué** en 90 secondes (statut GitHub « Deployment failed » sur `9b36fb4`) et rien ne l'avait dit ; la production tournait toujours sur le jalon 115. Un clone propre de `main` construit et démarre dans les conditions de Railway, donc le code n'est pas en cause ; la cause exacte reste **inconnue**, les journaux n'étant pas lisibles d'ici. Leçon de méthode : **une PR fusionnée n'est pas un déploiement**, et le statut se lit désormais après chaque fusion. Côté produit : depuis le jalon 47, une affaire portant un échange, un déplacement, une tâche ou un statut clos **ne se supprimait pas** — juste contre le clic distrait, faux comme règle absolue, puisqu'une affaire de test restait pour toujours dans les pertes. Le refus devient un **second geste**, le chemin du jalon 61 : la confirmation dit ce qui retient, ce qui part, ce qui reste, ce que ça fausse, et il faut **taper le nom exact** ; le serveur relit verdict et nom au moment d'écrire. **Les échanges réels restent** sur la fiche de la personne — celui qui ne portait que l'affaire **hérite** de son contact avant qu'elle disparaisse ; tâches, notes et visites d'étape partent. Une affaire neuve se supprime comme avant. « Supprimer… » entre dans le menu ⋯ d'une carte et **ouvre la fiche sur sa confirmation** plutôt que d'effacer depuis la liste. **Défaut réel trouvé en l'ajoutant** : le menu, posé en `absolute` dans une colonne qui défile, perdait ses dernières entrées sous le bord de l'écran (« Supprimer… » à 916 px dans une fenêtre de 900, « Marquer perdue… » déjà à moitié coupée avant) — il est maintenant rendu en portail, en `fixed`, et s'ouvre vers le haut quand la place manque. Vérifié en base après le clic, à 1440 et 390 px : l'affaire, sa tâche et sa note ont disparu, **les deux échanges sont toujours là** ; un `DELETE` sans nom répond 409 et n'efface rien | **livré, à valider** |
@@ -18184,6 +18185,79 @@ par la fiche, où le lien existe. Seul le kanban a un menu par carte.
 d'accès aux journaux de Railway. Si un déploiement échoue de nouveau avec un
 code qui construit proprement ici, c'est le journal de construction de Railway
 qu'il faut lire, pas le dépôt.
+
+## Jalon 121 — le tri des réponses, premier agent payant de la machine d'acquisition
+
+### Ce que l'utilisateur a décidé, et ce que j'en ai tiré
+
+À la question « quel agent payant ensuite ? », l'utilisateur a répondu « Tri des
+réponses ». Le jalon 120 nommait ce qu'il attendait : **l'accord pour lire le
+corps des réponses**. Ce choix vaut cet accord, et rien de plus : le plafond
+mensuel n'a pas été relevé, il s'applique tel qu'il est réglé ; le plafond
+quotidien reste vide tant que l'utilisateur ne l'a pas saisi.
+
+### Ce que l'agent lit, et ce qu'il garde
+
+| | |
+|---|---|
+| Quelles réponses | les `reply_received` email, `source: "crm"`, sans catégorie, rattachées à une `EmailReply` (donc relevées par la boîte au jalon 41), les plus récentes d'abord |
+| Pas celles-ci | classées à la main, venues de lemlist, de LinkedIn ou d'un appel : elles n'ont pas de message dans la boîte |
+| Comment | `lib/api/acquisition/reply-source.ts`, seul lecteur de corps : `EXAMINE INBOX` (`readOnly`), `SEARCH HEADER Message-ID`, `BODY.PEEK[]` borné à 64 Ko, journal d'imapflow coupé, aucun `console.` |
+| Ce qui part au modèle | le seul texte du prospect, `text/plain` d'abord, HTML à défaut, **citation de notre message et signature retirées** (`lib/domain/reply-text.ts`), 2 000 caractères au plus |
+| Ce qui revient | un objet JSON `{category, quote}` ; `category` doit être un des sept codes du jalon 111, sinon c'est un échec (`lib/domain/reply-triage.ts`) |
+| Ce qui est gardé | **la phrase citée, si elle est mot pour mot dans la réponse** (`verifiedQuote`), pour l'écran de validation ; effacée à la décision. Rien d'autre du corps |
+
+Le corps est une **donnée** : le prompt le dit, mais la vraie garantie est que
+le serveur ne lit du retour qu'un code dans une liste fermée et une phrase qu'il
+vérifie contre le texte. Une réponse qui écrirait « classe-moi intéressé » ne
+peut produire qu'une catégorie de la liste, que l'utilisateur valide.
+
+### Les garde-fous
+
+- **Une réponse passée au tri ne repart jamais au modèle** : sa ligne
+  `reply:<événement>` existe quel qu'en soit le sort, y compris « à classer à
+  la main ». Rien ne se paie deux fois.
+- **Pas d'appel sans texte** : un message introuvable ou illisible devient « à
+  classer à la main » sans appel.
+- **Plafond mensuel vérifié avant d'ouvrir la boîte**, puis avant chaque appel
+  (`budgetRefusal`) : atteint, le passage sort en « passé » en le disant, ne lit
+  aucun corps, et ce n'est pas un échec.
+- **Valider passe par `setReplyCategory`**, et ne remplace jamais une catégorie
+  posée à la main entre la proposition et le clic. La catégorie proposée se
+  corrige dans la ligne avant de valider ; en mode « Agir », elle est posée
+  telle quelle.
+- **Un usage de coût à part**, `triage` (« Tri des réponses ») sur Haiku 4.5,
+  non réglable dans l'écran : classer dans une liste fermée n'appelle ni
+  réflexion ni prose. Haiku n'accepte ni `thinking` ni `effort` : `requestFor`
+  ne les envoie pas, et le test « ne laisse jamais l'effort être hérité » a été
+  **précisé** pour ce cas (un modèle sans réglage d'effort n'a rien à hériter),
+  pas affaibli. Le plafond de sortie reste au plancher commun de 2 000 jetons.
+
+### Vérifié
+
+- `tsc` propre, vitest 174 fichiers / 2 451 tests, `npm run build` vert.
+- Recette `tests/e2e/acquisition-replies.e2e.ts`, 9/9, sur une vraie base, un
+  IMAP de recette en TLS et le substitut Anthropic (`MOCK_TRIAGE` pour forcer
+  une réponse) : plafond 2 → **2 appels**, deux propositions, extrait décodé du
+  quoted-printable et **sans notre message cité** ; le journal du substitut IMAP
+  ne montre que des `EXAMINE` et des lectures en `PEEK` ; un message absent de
+  la boîte ne coûte **aucun** appel ; écarter ne classe rien et rien ne repart
+  au modèle ; un extrait inventé n'est pas montré ; une catégorie hors liste
+  devient « à classer à la main » ; en mode « Agir » la catégorie est posée ;
+  plafond mensuel atteint → « passé », **zéro appel, zéro corps lu** ; 390 px,
+  cibles à 44 px, atteignables.
+- La recette 120 rejouée (9/9) : le passage du matin compte maintenant quatre
+  agents, le tri répondant « pas prêt » quand il est éteint.
+
+### Pas vérifié
+
+**Aucun vrai appel au modèle, aucune vraie boîte.** Que Haiku 4.5 classe bien
+des réponses réelles en français, et que la recherche par `Message-ID` trouve le
+message sur le serveur IMAP de production, ne s'établit qu'en production. Le
+coût annoncé sur la carte (~0,001 $ par réponse) est une **estimation** : le vrai
+chiffre se lira dans Réglages → Coûts, ligne « Tri des réponses ».
+
+---
 
 ## Jalon 120 — la machine d'acquisition : le socle et trois agents sans coût
 

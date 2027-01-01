@@ -42,6 +42,9 @@ export const MAX_TOKENS_BY_PURPOSE: Record<Purpose, number> = {
   revision: 3000,
   chat: 8000,
   shift: 4000,
+  // Une catégorie et un extrait. Le plafond n'est pas facturé : on garde le
+  // plancher commun plutôt qu'une exception.
+  triage: 2000,
 };
 
 /**
@@ -60,6 +63,7 @@ const EFFORT_BY_PURPOSE: Record<Purpose, "low" | "medium"> = {
   revision: "low",
   chat: "medium",
   shift: "low",
+  triage: "low",
 };
 
 /**

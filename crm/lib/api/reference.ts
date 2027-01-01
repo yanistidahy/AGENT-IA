@@ -102,6 +102,8 @@ export async function modelFor(purpose: Purpose): Promise<string> {
           revision: row.modelRevision,
           chat: row.modelChat,
           shift: row.modelShift,
+          // Le tri ne se règle pas dans l'écran : un seul modèle convient.
+          triage: null,
         }[purpose];
 
   return stored !== null && stored !== undefined && isKnownModel(stored)

@@ -5,6 +5,7 @@ import { afterRun, isWeekendDay, notReadyReason, type AgentSlug } from "../../do
 import { claimDay, readAgent } from "./agents";
 import { runCalls } from "./calls";
 import { runEnroll } from "./enroll";
+import { runReplies } from "./replies";
 import { runReport } from "./report";
 import type { AgentWork } from "./work";
 
@@ -30,6 +31,8 @@ async function work(slug: AgentSlug, day: string, now: Date): Promise<AgentWork>
   switch (slug) {
     case "enroll":
       return runEnroll(agent, day);
+    case "replies":
+      return runReplies(agent, day);
     case "calls":
       return runCalls(agent, day, now);
     case "report":
@@ -98,10 +101,10 @@ export async function runAgent(
  * Le rapport d'abord (il décrit la veille, avant que les agents du jour ne
  * s'ajoutent au journal), puis l'inscription — avant la composition des
  * départs, pour que les inscrits du jour aient leur brouillon ce matin —, puis
- * les appels. Chaque agent a son propre `try` : l'échec de l'un n'arrête pas
+ * le tri des réponses, puis les appels. Chaque agent a son propre `try` : l'échec de l'un n'arrête pas
  * les autres.
  */
-const MORNING_ORDER: readonly AgentSlug[] = ["report", "enroll", "calls"];
+const MORNING_ORDER: readonly AgentSlug[] = ["report", "enroll", "replies", "calls"];
 
 export async function runMorningAgents(now = new Date()): Promise<RunSummary[]> {
   const summaries: RunSummary[] = [];

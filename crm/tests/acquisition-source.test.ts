@@ -8,7 +8,8 @@ import { NAV_GROUPS, navGroups } from "@/lib/navigation";
  *
  * Ce qu'un test de comportement ne verrait pas : qu'un jour, un agent importe
  * de quoi envoyer un mail, inscrive par une autre porte que `enrollSelection`,
- * recompte un chiffre du Pilotage, ou qu'une route oublie l'interrupteur.
+ * recompte un chiffre du Pilotage, ou qu'une route oublie l'interrupteur — et,
+ * depuis le jalon 121, que la lecture des réponses sorte de son périmètre.
  */
 const ROOT = path.join(__dirname, "..");
 
@@ -36,18 +37,56 @@ const MODULE = [...SERVICES, ...ROUTES, ...filesIn("components/acquisition"), "l
 
 describe("la machine d'acquisition", () => {
   it("couvre bien ses fichiers", () => {
-    expect(SERVICES.length).toBeGreaterThanOrEqual(8);
+    expect(SERVICES.length).toBeGreaterThanOrEqual(10);
     expect(ROUTES.length).toBeGreaterThanOrEqual(4);
   });
 
-  it("n'envoie rien et n'appelle aucun modèle", () => {
+  it("n'envoie rien, et n'appelle le modèle que depuis le tri des réponses", () => {
     for (const file of MODULE) {
       const source = sourceOf(file);
-      for (const forbidden of ["nodemailer", "email-send", "sendEmailToContact", "emailSend.", "@anthropic-ai", "imapflow"]) {
+      for (const forbidden of ["nodemailer", "email-send", "sendEmailToContact", "emailSend.", "@anthropic-ai", "messages.create"]) {
         expect(source, `${file} : ${forbidden}`).not.toContain(forbidden);
       }
       expect(source, `${file} : aucune page LinkedIn`).not.toMatch(/linkedin\.com/i);
+      if (file !== "lib/api/acquisition/reply-source.ts") expect(source, `${file} : imapflow`).not.toContain("imapflow");
+      if (file !== "lib/api/acquisition/replies.ts") expect(source, `${file} : triageReply`).not.toContain("triageReply(");
     }
+  });
+
+  /*
+    Jalon 121 : le tri des réponses est le seul lecteur de corps du CRM. Ce qui
+    suit fixe ce qu'il s'est engagé à ne pas faire.
+  */
+  it("lit le corps en lecture seule, borné, sans rien journaliser", () => {
+    const reader = sourceOf("lib/api/acquisition/reply-source.ts");
+    for (const needed of ["readOnly: true", "logger: false", "maxLength: REPLY_SOURCE_MAX_BYTES"]) {
+      expect(reader, needed).toContain(needed);
+    }
+    for (const forbidden of ["console.", "messageFlagsAdd", "messageFlagsSet", "messageDelete", "messageMove", "append(", "writeFile"]) {
+      expect(reader, `reply-source.ts : ${forbidden}`).not.toContain(forbidden);
+    }
+    for (const file of ["lib/api/acquisition/replies.ts", "lib/agents/reply-triage.ts"]) {
+      expect(sourceOf(file), `${file} : un corps ne se journalise pas`).not.toContain("console.");
+    }
+  });
+
+  it("ne garde qu'un extrait vérifié, et ne classe que par setReplyCategory", () => {
+    const replies = sourceOf("lib/api/acquisition/replies.ts");
+    expect(replies).toContain("verifiedQuote(");
+    expect(replies).toContain("setReplyCategory(");
+    expect(replies).not.toMatch(/outreachEvent\.(update|updateMany|upsert|create)/);
+  });
+
+  it("laisse le relevé de la boîte aux seuls en-têtes", () => {
+    const inbox = sourceOf("lib/api/inbox.ts");
+    expect(inbox).toContain("headers: [...WANTED_HEADERS]");
+    expect(inbox).not.toMatch(/source:\s*(true|\{)/);
+    expect(inbox).not.toContain("bodyParts");
+  });
+
+  it("passe son appel par le socle commun : plafond avant, coût après", () => {
+    const call = sourceOf("lib/agents/reply-triage.ts");
+    for (const needed of ["budgetRefusal(", "requestFor(\"triage\"", "recordUsage("]) expect(call, needed).toContain(needed);
   });
 
   it("n'inscrit que par enrollSelection", () => {
