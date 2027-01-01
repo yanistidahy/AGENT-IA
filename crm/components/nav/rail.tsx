@@ -47,9 +47,12 @@ export function Rail({
   initialCollapsed,
   logo = null,
   linkedin = false,
+  acquisition = false,
 }: {
   /** `LINKEDIN_COPILOT_ENABLED`, lu côté serveur par la mise en page. */
   linkedin?: boolean;
+  /** `ACQUISITION_ENABLED`, lu côté serveur par la mise en page (jalon 120). */
+  acquisition?: boolean;
   totals: RailTotals;
   /** Le conseil, tel qu'il est réglé en base. Déjà filtré sur les agents actifs. */
   agents: readonly AgentProfile[];
@@ -170,6 +173,7 @@ export function Rail({
             dockedSlug={docked?.slug ?? null}
             onDock={dockAgent}
             linkedin={linkedin}
+            acquisition={acquisition}
           />
         </div>
         <div className={collapsed ? "contents" : "contents lg:hidden"}>
@@ -182,6 +186,7 @@ export function Rail({
               dockedSlug={docked?.slug ?? null}
               onDock={dockAgent}
               linkedin={linkedin}
+              acquisition={acquisition}
             />
           </div>
         </div>
@@ -216,6 +221,7 @@ export function Rail({
               dockedSlug={docked?.slug ?? null}
               onDock={dockAgent}
               linkedin={linkedin}
+              acquisition={acquisition}
             />
           </div>
         </div>

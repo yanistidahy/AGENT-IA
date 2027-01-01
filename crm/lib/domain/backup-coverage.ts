@@ -129,6 +129,34 @@ export const NOT_BACKED_UP: readonly SkippedTable[] = [
     consequence:
       "Les brouillons en attente sont perdus et se régénèrent (appels repayés). Les messages déjà marqués « Envoyé » restent comptés : ils vivent dans le journal de prospection.",
   },
+  /*
+    **La machine d'acquisition (jalon 120) reste hors du fichier**, et ce qui
+    compte y est déjà : une inscription validée est une ligne des inscriptions,
+    un appel validé une tâche, deux tables sauvegardées. Ce qui ne revient pas
+    est un réglage au défaut le plus prudent (éteint, plafond vide) et un
+    journal.
+  */
+  {
+    model: "AcquisitionAgent",
+    label: "Réglages des agents d'acquisition",
+    consequence: "Les agents reviennent éteints, plafond vide : à rallumer dans /acquisition.",
+  },
+  {
+    model: "AcquisitionRun",
+    label: "Journal des agents d'acquisition",
+    consequence: "L'historique des passages est perdu. Ce qu'ils ont produit (inscriptions, tâches) est sauvegardé.",
+  },
+  {
+    model: "AcquisitionItem",
+    label: "Propositions des agents d'acquisition",
+    consequence:
+      "Les propositions en attente sont perdues et reviendront au prochain passage ; une personne écartée pourra être reproposée une fois.",
+  },
+  {
+    model: "AcquisitionReport",
+    label: "Rapports quotidiens",
+    consequence: "Les rapports passés sont perdus ; les mêmes chiffres restent dans le Pilotage, qui lit le journal sauvegardé.",
+  },
   {
     model: "MailLogo",
     label: "Logo des emails",
