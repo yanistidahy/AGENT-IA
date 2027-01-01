@@ -232,6 +232,8 @@ model Contact {
   linkedinConnections LinkedinConnection[]
   linkedinPref        LinkedinPref?
   linkedinQueue       LinkedinQueueItem[]
+  /// Jalon 120 : les propositions des agents d'acquisition (relation seule, aucune colonne).
+  acquisitionItems    AcquisitionItem[]
   /// La recherche d'une fiche **sans société** — voir `CompanyResearch`.
   research      CompanyResearch?     @relation("ContactResearch")
 
@@ -2273,4 +2275,90 @@ model LinkedinAccount {
   updatedAt DateTime @updatedAt
 
   @@map("linkedin_accounts")
+}
+
+/// **La machine d'acquisition (jalon 120)** : le réglage de chaque agent planifié.
+///
+/// Une ligne par agent, créée au premier affichage. **Éteint par défaut, et un
+/// plafond vide ne produit rien** : rien ne se fait tant que l'utilisateur n'a
+/// pas allumé l'agent *et* fixé lui-même son plafond.
+///
+/// `lastRunDay` (jour de Paris, `AAAA-MM-JJ`) est la réservation du passage
+/// planifié : un `updateMany` conditionné sur `lastRunDay <> jour` le réclame,
+/// donc deux passages du même matin n'en font qu'un.
+model AcquisitionAgent {
+  slug          String   @id
+  enabled       Boolean  @default(false)
+  /// `propose` (défaut) : l'agent prépare, l'utilisateur valide. `auto` : il agit.
+  mode          String   @default("propose")
+  /// Par jour. `null` = rien (le défaut), jamais « illimité ».
+  dailyCap      Int?
+  /// Agent d'inscription : la campagne qu'il alimente.
+  campaignId    String   @default("")
+  lastRunDay    String   @default("")
+  failures      Int      @default(0)
+  stoppedReason String   @default("")
+  updatedAt     DateTime @updatedAt
+
+  @@map("acquisition_agents")
+}
+
+/// Le journal des passages : un passage qui échoue s'écrit, il ne se tait pas.
+model AcquisitionRun {
+  id         String    @id @default(cuid())
+  agentSlug  String
+  day        String
+  manual     Boolean   @default(false)
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  /// running | ok | empty | skipped | failed
+  outcome    String    @default("running")
+  produced   Int       @default(0)
+  detail     String    @default("")
+
+  @@index([agentSlug, startedAt])
+  @@map("acquisition_runs")
+}
+
+/// Ce qu'un agent propose ou a fait, une ligne par personne.
+///
+/// `scope` borne l'unicité : la campagne pour l'inscription (une personne n'est
+/// **jamais proposée deux fois** à la même campagne, même écartée), le jour pour
+/// les appels (une proposition d'appel par personne et par jour). C'est la
+/// contrainte de base qui le garantit, pas une vérification.
+model AcquisitionItem {
+  id        String    @id @default(cuid())
+  agentSlug String
+  scope     String
+  day       String
+  contactId String
+  contact   Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  /// proposed | done | dismissed | failed
+  status    String    @default("proposed")
+  /// Pourquoi cette personne : ce que l'écran affiche à côté du nom.
+  reason    String    @default("")
+  /// Ce que le geste a produit (inscription, tâche) ou la raison d'un refus.
+  detail    String    @default("")
+  /// La campagne visée (inscription) ou la tâche créée (appel).
+  refId     String    @default("")
+  createdAt DateTime  @default(now())
+  decidedAt DateTime?
+
+  @@unique([agentSlug, scope, contactId])
+  @@index([agentSlug, status])
+  @@index([day])
+  @@map("acquisition_items")
+}
+
+/// Le rapport quotidien : des chiffres du Pilotage, figés au moment du passage.
+///
+/// `toDay` est unique : un même jour n'est jamais rapporté deux fois.
+model AcquisitionReport {
+  id        String   @id @default(cuid())
+  fromDay   String
+  toDay     String   @unique
+  body      String
+  createdAt DateTime @default(now())
+
+  @@map("acquisition_reports")
 }

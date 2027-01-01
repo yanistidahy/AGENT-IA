@@ -143,13 +143,34 @@ export const LINKEDIN_ENTRY: NavEntry = {
   desc: "La file du jour : DM à envoyer de votre main, commentaires à coller.",
 };
 
-export function navGroups(options: { readonly linkedin: boolean }): readonly NavGroup[] {
-  if (!options.linkedin) return NAV_GROUPS;
+/**
+ * **L'entrée de la machine d'acquisition (jalon 120)**, derrière
+ * `ACQUISITION_ENABLED`, pour la même raison que LinkedIn : interrupteur coupé,
+ * un lien vers une 404 serait pire que pas de lien. Elle se glisse après
+ * « Départs du jour » (et après LinkedIn quand il est là) : ce sont les trois
+ * files du matin.
+ */
+export const ACQUISITION_ENTRY: NavEntry = {
+  label: "Acquisition",
+  href: "/acquisition",
+  icon: "bot",
+  desc: "Les agents planifiés : inscriptions et appels à valider, rapport du matin.",
+};
+
+export function navGroups(options: {
+  readonly linkedin: boolean;
+  readonly acquisition?: boolean;
+}): readonly NavGroup[] {
+  const extra = [
+    ...(options.linkedin ? [LINKEDIN_ENTRY] : []),
+    ...(options.acquisition === true ? [ACQUISITION_ENTRY] : []),
+  ];
+  if (extra.length === 0) return NAV_GROUPS;
   return NAV_GROUPS.map((group, index) => {
     if (index !== 0) return group;
     const entries = [...group.entries];
     const after = entries.findIndex((entry) => entry.href === "/departs");
-    entries.splice(after === -1 ? entries.length : after + 1, 0, LINKEDIN_ENTRY);
+    entries.splice(after === -1 ? entries.length : after + 1, 0, ...extra);
     return { ...group, entries };
   });
 }

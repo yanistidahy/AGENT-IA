@@ -7,6 +7,7 @@ import { SearchPalette } from "@/components/search/palette";
 import { countOverdueTasks } from "@/lib/api/tasks";
 import { prisma } from "@/lib/db";
 import { linkedinEnabled } from "@/lib/api/linkedin-flag";
+import { acquisitionEnabled } from "@/lib/api/acquisition-flag";
 
 export const dynamic = "force-dynamic";
 
@@ -70,6 +71,7 @@ export default async function CrmLayout({
         initialCollapsed={railCollapsed}
         logo={brand}
         linkedin={linkedinEnabled()}
+        acquisition={acquisitionEnabled()}
       />
       <main className="flex-1 overflow-y-auto bg-paper">{children}</main>
       <SearchPalette />

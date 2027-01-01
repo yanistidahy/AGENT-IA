@@ -278,6 +278,7 @@ disponible localement.
 | `LINKEDIN_CLIENT_ID` | **jalon 119** | identifiant de l'application LinkedIn (developer.linkedin.com, produits « Sign In with LinkedIn using OpenID Connect » et « Share on LinkedIn »). Absente, `/reglages` la nomme et « Connecter LinkedIn » ne part pas |
 | `LINKEDIN_CLIENT_SECRET` | **jalon 119** | secret de cette application — **serveur uniquement**, jamais en base, jamais rendu, jamais journalisé. Sert aussi de **matière de clé** au chiffrement du jeton : le changer rend le jeton stocké illisible, et l'écran demande alors de reconnecter |
 | `LINKEDIN_OAUTH_BASE_URL` / `LINKEDIN_API_BASE_URL` | jalon 119 | joints de vérification : remplacent `www.linkedin.com` et `api.linkedin.com` par le substitut local (`scripts/mock-linkedin.ts`). **Vides en production** |
+| `ACQUISITION_ENABLED` | **jalon 120** | interrupteur de la machine d'acquisition, comparé à la chaîne `"true"` exactement. **Absent, aucun écran, aucune entrée de navigation, les routes `/api/acquisition/*` répondent 404 et le cron du matin n'y passe pas** (`acquisition: null`). Lu par `lib/api/acquisition-flag.ts` et par lui seul |
 
 Aucune clé n'est lue côté client. Tout appel Anthropic passe par une route
 serveur. `.env` n'est jamais commité ; `.env.example` documente les valeurs.
@@ -388,6 +389,7 @@ déployé, cliquable sur l'URL de production, et validé avant d'ouvrir le suiva
 | 43 | **Le relevé s'explique, les ouvertures se trient** — détail message par message, pixel retiré de la copie « Envoyés », chargements enregistrés et classés | **livré, à valider** |
 | 44 | **L'identifiant stocké n'était pas celui qui partait** — nodemailer en fabriquait un en envoi `raw` ; rattrapage depuis « Envoyés », envois orphelins re-rattachés | **livré, à valider** |
 | 45 | **Une réponse rapprochée qui ne produit rien se voit et se répare** — compteur et bandeau dédiés, relevé auto-réparant, doublons nommés | **livré, à valider** |
+| 120 | **Machine d'acquisition, le socle et trois agents sans coût d'API** : inscription en campagne, liste d'appels, rapport quotidien, derrière `ACQUISITION_ENABLED`. **Aucun nouveau planificateur** : les agents passent dans le cron du matin existant, dans leur propre `try`, l'inscription **avant** la composition des départs. Chaque agent est **éteint par défaut et ne fait rien sans un plafond quotidien saisi par l'utilisateur** ; mode « Proposer » par défaut (l'utilisateur valide), « Agir » au choix ; trois échecs de suite l'éteignent en nommant la cause ; un passage planifié par jour, réservé en base. L'inscription relit la sélection **enregistrée** de la campagne par `resolveSelectionIds` et inscrit **par `enrollSelection`, la seule porte** ; les appels viennent de `readHotProspects`, la seule définition des prospects chauds, et deviennent des tâches « appel » de /taches ; le rapport demande ses chiffres à `pilotageView().metric()` — vérifié égal au Pilotage sur un jour réel de la base (5 messages). Aucun mail, aucun appel au modèle. Sourcing, enrichissement et tri des réponses **ne sont pas construits** : ils attendent trois décisions | **livré, à valider** |
 | 119 | **Connexion LinkedIn officielle, et un commentaire publié par l'API, au clic** : l'OAuth de LinkedIn (`openid profile w_member_social`, rien d'autre) branché dans `/reglages`, avec l'adresse de retour à déclarer affichée telle quelle ; le jeton est **scellé** (AES-256-GCM) avant d'entrer en base, ne sort jamais par une route ni par la page, n'entre pas dans la sauvegarde, et l'écran annonce son échéance (60 jours, pas de renouvellement en libre-service). Sur une ligne de commentaire **prête**, « Publier par l'API LinkedIn » fait **un** appel, après confirmation : la ligne est réclamée avant l'appel, un 201 écrit **un** `comment_posted` par le même écrivain que « Publié », un 401/403/429 **arrête tout** et nomme la cause jusqu'à ce que l'utilisateur lève l'arrêt, et une réponse illisible rend la ligne **incertaine, jamais retentée**. Aucun mode automatique, aucun DM, aucun post : il n'existe pas d'API de messagerie pour un membre ordinaire. **Ce jalon est le test du point (1)** — qu'un jeton libre-service puisse commenter le post d'un autre membre — et ce test ne peut se faire **que** sur le vrai LinkedIn : ici, tout est vérifié contre un substitut. Trouvé au passage par la recette lancée avant midi : l'âge d'une relation se comptait en tranches de 24 h depuis midi UTC, donc « il y a 2 jours » le matin pour une relation de trois jours ; il se compte désormais en **jours calendaires de Paris** | **livré, à valider** |
 | 118 | **La file LinkedIn, et la fin de lemlist** (lot A du copilote LinkedIn) : lemlist est résilié, plus aucun outil n'envoie d'invitation ni de DM, et **le CRM n'en envoie pas non plus** — ni automatisation de navigateur, ni cookie de session, ni extension, ni lecture d'une page linkedin.com ; il ne publie jamais un post. Il **prépare**, et l'utilisateur envoie de sa main. Tout est additif, derrière `LINKEDIN_COPILOT_ENABLED` : absent, aucun écran, neuf routes en 404, et le réglage de fin de lemlist lui-même reste sans effet. **Fin de lemlist** : un réglage réversible, faux par défaut ; coché, le relevé, le bouton et le test de connexion sortent **avant** le premier appel (mesuré sur le substitut : zéro requête reçue sur trois passages, après un témoin qui en reçoit), l'alerte lemlist se tait, et le refus du jalon 111 — « déjà travaillé par la campagne lemlist » — est levé, lui seul ; l'historique importé reste compté à l'identique, chiffre pour chiffre. **Import des relations** : le CSV officiel « Connections », lignes de notes comprises ; reconnu par URL puis par adresse, créé et marqué « relation LinkedIn » sinon, **listé et jamais fusionné** quand deux fiches répondent ; un second import ne crée rien, et la copie de l'export ne garde pas l'adresse email. **La file du jour** : un plafond quotidien **vide par défaut**, que seul l'utilisateur fixe — vide, zéro brouillon et zéro appel au modèle, la préparation sortant avant même de lire les candidats ; à trois, exactement trois brouillons, la garantie étant une contrainte `(jour, rang)` en base et non une vérification, donc tenue au rechargement et au rejeu du travail. Ordre du brief : nouvelles relations pas encore remerciées, partenaires, prospects en relation jamais contactés. **Quatre gestes** : « Copier et ouvrir » est un **lien** (jamais `window.open`, qu'un téléphone bloque comme une publicité) et n'existe que pour un brouillon prêt et non retouché ; « Envoyé » écrit **un** événement au journal du jalon 109, réclamé dans une transaction, donc un double clic n'écrit pas deux fois ; « Passer » ; « Régénérer », un appel de plus, dit à l'écran. « A répondu » consigne la réponse avec sa catégorie et arrête les séquences email **par la fonction du jalon 41 et le prédicat du jalon 106** : aucune seconde règle. **Commentaire à coller** : lien et texte du post collés par l'utilisateur ; sans texte, refus nommé avant tout appel ; « Publié » écrit un `comment_posted`, qui n'entre pas dans « messages envoyés ». **La voix est imposée par le serveur**, dans des fonctions pures : le tiret long et la formule de fin se **corrigent** (ils ne changent pas le sens), tout le reste — lien, terme interdit, « Aura Flow » ou produit dans un premier message, remerciement manquant, registre, longueur, client cité, contexte manquant — est un **refus nommé**, et un brouillon refusé n'est jamais présenté comme prêt ni copiable ; une retouche à la main repasse par le même juge, sans appel au modèle. Vérifié au clic à 1440 et 390 px sur un jeu de recette, chaque cas de voix **injecté** dans la réponse du substitut. **Défaut de méthode trouvé par la recette** : Chromium ouvrait une pré-connexion vers linkedin.com à chaque appui sur le lien, avant toute requête ; le navigateur de recette n'a désormais plus aucune sortie réseau. Le lot B (commentaires publiés par l'API) n'a **aucune ligne de code** : la documentation officielle ne permet pas d'affirmer qu'un jeton libre-service peut commenter le post d'un autre membre | **livré, à valider** |
 | 117 | **Supprimer une affaire qui a vécu, et un déploiement qui n'était jamais parti** : la capture envoyée montrait **l'ancien menu de contacts**, deux semaines après la fusion du jalon 116 — le code était bon, **le déploiement Railway avait échoué** en 90 secondes (statut GitHub « Deployment failed » sur `9b36fb4`) et rien ne l'avait dit ; la production tournait toujours sur le jalon 115. Un clone propre de `main` construit et démarre dans les conditions de Railway, donc le code n'est pas en cause ; la cause exacte reste **inconnue**, les journaux n'étant pas lisibles d'ici. Leçon de méthode : **une PR fusionnée n'est pas un déploiement**, et le statut se lit désormais après chaque fusion. Côté produit : depuis le jalon 47, une affaire portant un échange, un déplacement, une tâche ou un statut clos **ne se supprimait pas** — juste contre le clic distrait, faux comme règle absolue, puisqu'une affaire de test restait pour toujours dans les pertes. Le refus devient un **second geste**, le chemin du jalon 61 : la confirmation dit ce qui retient, ce qui part, ce qui reste, ce que ça fausse, et il faut **taper le nom exact** ; le serveur relit verdict et nom au moment d'écrire. **Les échanges réels restent** sur la fiche de la personne — celui qui ne portait que l'affaire **hérite** de son contact avant qu'elle disparaisse ; tâches, notes et visites d'étape partent. Une affaire neuve se supprime comme avant. « Supprimer… » entre dans le menu ⋯ d'une carte et **ouvre la fiche sur sa confirmation** plutôt que d'effacer depuis la liste. **Défaut réel trouvé en l'ajoutant** : le menu, posé en `absolute` dans une colonne qui défile, perdait ses dernières entrées sous le bord de l'écran (« Supprimer… » à 916 px dans une fenêtre de 900, « Marquer perdue… » déjà à moitié coupée avant) — il est maintenant rendu en portail, en `fixed`, et s'ouvre vers le haut quand la place manque. Vérifié en base après le clic, à 1440 et 390 px : l'affaire, sa tâche et sa note ont disparu, **les deux échanges sont toujours là** ; un `DELETE` sans nom répond 409 et n'efface rien | **livré, à valider** |
@@ -18183,6 +18185,120 @@ d'accès aux journaux de Railway. Si un déploiement échoue de nouveau avec un
 code qui construit proprement ici, c'est le journal de construction de Railway
 qu'il faut lire, pas le dépôt.
 
+## Jalon 120 — la machine d'acquisition : le socle et trois agents sans coût
+
+### Ce que ce jalon fait, et ce qu'il ne fait pas
+
+Six agents planifiés ont été proposés (sourcing, enrichissement, inscription en
+campagne, tri des réponses, liste d'appels, rapport quotidien). **Trois sont
+livrés**, ceux qui ne coûtent rien et ne demandent aucune décision :
+l'inscription, les appels, le rapport. Les trois autres attendent une décision
+qui n'est pas la nôtre, et l'écran le dit : le **sourcing** attend le choix d'un
+fournisseur de fiches (et son coût), l'**enrichissement** un plafond mensuel
+d'API relevé (20 $ aujourd'hui), le **tri des réponses** l'accord pour lire le
+corps des réponses (le jalon 41 ne lit que les en-têtes, et la catégorie d'une
+réponse se saisit, elle ne se devine pas).
+
+**Aucun nouveau planificateur, et c'est un choix.** Le plan prévoyait une boucle
+à part ; elle aurait été un second ordonnanceur à surveiller. Les agents passent
+dans `/api/cron/daily`, derrière le drapeau et dans leur propre `try` : le
+rapport (il décrit la veille), puis l'inscription — **avant
+`composeDepartures()`**, pour que les inscrits du jour aient leur brouillon ce
+matin —, puis les appels. Pas de passage le week-end ; le rapport du lundi
+couvre vendredi, samedi et dimanche (`reportSpan`, sept jours au plus).
+
+### Les garde-fous, et où ils vivent
+
+- **Éteint par défaut, et un plafond vide ne produit rien** (`notReadyReason`) :
+  aucun volume n'est décidé à la place de l'utilisateur. Le plafond se saisit,
+  borné à 500 comme garde de saisie, jamais proposé.
+- **Proposer avant d'agir** : le mode par défaut dépose des propositions dans
+  `/acquisition`, à valider (« Inscrire », « Ajouter aux appels ») ou écarter.
+- **Un passage planifié par jour** : `claimDay` réclame le jour par un
+  `updateMany` conditionné, atomique en base. « Lancer maintenant » ne réserve
+  pas le jour, mais le plafond du jour (compté sur les propositions du jour) et
+  un verrou par agent tiennent quand même.
+- **Trois échecs de suite éteignent l'agent** (`afterRun`) en écrivant la cause
+  sur la carte ; le rallumer efface la cause et le compteur.
+- **Chaque passage s'écrit avant de s'exécuter** (`running`), puis se complète.
+- **Une personne n'est jamais proposée deux fois à la même campagne**, même
+  écartée : contrainte `(agent, portée, contact)` en base, la portée valant la
+  campagne pour l'inscription et le jour pour les appels. Une personne proposée
+  à l'appel ne l'est plus pendant sept jours.
+
+### Les trois agents
+
+**Inscription** (`lib/api/acquisition/enroll.ts`). Relit la sélection
+**enregistrée** de la campagne par `resolveSelectionIds` — les fonctions de
+/contacts — et retient les fiches avec une adresse, sans opposition, pas closes,
+retenues par le filtre de groupes, jamais inscrites à cette séquence (même
+retirées). Une sélection vide est un refus (« pas de sélection enregistrée ») :
+elle se lirait « tous les contacts ». Une campagne en pause ou archivée est
+passée en le disant. L'inscription passe par **`enrollSelection`, la seule
+porte** : le refus lemlist du jalon 111 et tous les garde-fous d'envoi
+s'appliquent sans copie. La première étape reste manuelle (jalon 45) : aucun
+message ne part de cet agent.
+
+**Appels** (`calls.ts`). Les candidats sont les **prospects chauds** de
+`readHotProspects` (jalon 92, la seule définition), avec un numéro, sans
+opposition, sans appel ouvert. Valider crée une tâche `kind: "appel"`, clé
+`acq-call:<contact>:<jour>`, échéance aujourd'hui, priorité haute : elle tombe
+dans l'onglet « Appels » de /taches, qui existait déjà.
+
+**Rapport** (`report.ts`). Sept chiffres demandés à `pilotageView().metric()`
+sur la plage du rapport — la porte des cinq écrans du Pilotage —, plus une ligne
+par agent tirée du journal des passages. Figé dans `acquisition_reports`, un par
+jour (`toDay` unique). Aucun appel au modèle : le résumé rédigé est resté hors
+du socle.
+
+### Le schéma (migration 60, additive)
+
+Quatre tables neuves, aucune colonne existante touchée : `acquisition_agents`
+(réglages, clé = slug), `acquisition_runs` (journal), `acquisition_items`
+(propositions), `acquisition_reports`. Les quatre sont **hors de la
+sauvegarde**, déclarées dans `backup-coverage.ts` : ce qu'elles produisent
+(inscriptions, tâches) vit dans des tables sauvegardées, et le reste revient au
+défaut le plus prudent.
+
+### Jalon 120 — ce qui est vérifié
+
+- `tsc` propre, `vitest` 173 fichiers / 2 432 tests, `npm run build` vert.
+- Règles pures (`lib/domain/__tests__/acquisition.test.ts`, 16 tests) :
+  readiness, plafond, extinction au troisième échec, portées, jours, rapport.
+- Garde de source (`tests/acquisition-source.test.ts`, 10 tests) : aucun
+  import d'envoi, d'IMAP ni du SDK Anthropic ; aucune écriture directe des
+  inscriptions ; sélection par `resolveSelectionIds`, chauds par
+  `readHotProspects`, chiffres par `pilotageView().metric()` et rien d'autre ;
+  chaque route passe par `acquisitionOff()` en première ligne ; passage du
+  cron derrière le drapeau et avant la composition ; entrée de navigation
+  seulement allumée.
+- Recette navigateur (`tests/e2e/acquisition.e2e.ts`, 9/9, base réelle,
+  1440 et 390 px) : tout éteint à l'ouverture ; refus nommé sans plafond ;
+  plafond 2 → 2 propositions, puis « plafond atteint » ; les exclusions
+  (opposition, sans adresse, déjà inscrite, Perdu) ; « Inscrire » crée
+  l'inscription, « Écarter » ne revient plus ; l'appel ne double pas un appel
+  ouvert et apparaît dans /taches ; le rapport une seule fois ; **deux crons
+  du même matin → « déjà passé »** ; zéro `email_sends` ; trois échecs →
+  agent éteint, cause affichée, effacée au rallumage ; au téléphone, aucun
+  débordement et tous les boutons à 44 px.
+- **Rapport égal au Pilotage sur des données réelles** : le 12 décembre de la
+  base locale, les sept chiffres identiques, dont « Messages envoyés : 5 ».
+- Interrupteur coupé, sur un second serveur : `/acquisition` et les quatre
+  routes en 404, aucun lien dans la navigation, `acquisition: null` dans la
+  réponse du cron, aucune ligne créée.
+- Non-régression au navigateur : `task-tabs`, `campaign-roster` verts.
+
+### Jalon 120 — ce qui ne l'est pas
+
+- Rien n'a tourné en production : l'interrupteur n'est pas posé sur Railway.
+- Deux tests de `pilotage.e2e.ts` (l'entonnoir) échouent sur la base locale,
+  **sans lien avec ce jalon** : ils ne préparent aucune donnée et lisent la
+  semaine en cours, vide ici depuis le 12 décembre.
+- Le mode « Agir » de l'inscription est couvert par les règles et le code
+  commun avec « Valider », pas par un passage navigateur dédié.
+- La suite navigateur complète n'a pas été relancée.
+
+---
 ## Jalon 119 — la connexion LinkedIn, et un commentaire publié par l'API
 
 ### Pourquoi ce jalon existe, et ce qu'il ne fait pas

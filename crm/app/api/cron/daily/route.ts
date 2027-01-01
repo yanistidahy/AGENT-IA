@@ -8,6 +8,8 @@ import { jsonOk, serverError } from "@/lib/api/errors";
 import { ensureAutoSendLoop } from "@/lib/api/auto-send-loop";
 import { linkedinEnabled } from "@/lib/api/linkedin-flag";
 import { prepareDay } from "@/lib/api/linkedin-queue";
+import { acquisitionEnabled } from "@/lib/api/acquisition-flag";
+import { runMorningAgents } from "@/lib/api/acquisition/runner";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -47,6 +49,23 @@ export async function POST(request: Request) {
     // garantit qu'elle décrit l'état du jour : un brouillon écrit la veille au
     // soir ignorerait une réponse arrivée dans la nuit — ou pendant le week-end,
     // qui est précisément le cas qui mord.
+    /*
+      **La machine d'acquisition (jalon 120)**, derrière son drapeau et dans son
+      propre `try` : un agent qui échoue ne doit faire échouer ni la sauvegarde
+      ni les départs. Elle passe **avant** la composition, pour que les inscrits
+      du jour aient leur brouillon ce matin. Éteinte ou sans plafond, elle ne
+      fait rien (voir `notReadyReason`).
+    */
+    let acquisition: unknown = null;
+    if (acquisitionEnabled()) {
+      try {
+        acquisition = await runMorningAgents();
+      } catch (error) {
+        console.error("[cron] machine d'acquisition :", error);
+        acquisition = { status: "failed" };
+      }
+    }
+
     const departures = await composeDepartures();
 
     /*
@@ -77,7 +96,7 @@ export async function POST(request: Request) {
       create: { id: "singleton", lastCronAt: new Date() },
     });
 
-    return jsonOk({ snapshot, purged, departures, linkedin, runs });
+    return jsonOk({ snapshot, purged, acquisition, departures, linkedin, runs });
   } catch (error) {
     return serverError("POST /api/cron/daily", error);
   }
